@@ -1,0 +1,94 @@
+/* Syzweft Centralized Design System Tokens — AMOLED Dark-Only (Milestone 1) */
+:root {
+  color-scheme: dark;
+
+  /* Canvas & Tonal Surface Elevation */
+  --syz-bg-canvas: #000000;
+  --syz-surface-1: #0A0A0D;
+  --syz-surface-2: #121216;
+  --syz-surface-3: #1A1A20;
+  --syz-surface-4: #24242C;
+  --syz-surface-hover: #1E1E26;
+  --syz-surface-pressed: #282832;
+  --syz-scrim: rgba(0, 0, 0, 0.80);
+
+  /* Single Committed Signature Accent: Deep Crimson */
+  --syz-accent: #A4162E;
+  --syz-accent-hover: #BD1E38;
+  --syz-accent-pressed: #8A1125;
+  --syz-accent-wash: #23070D;
+  --syz-accent-muted: rgba(164, 22, 46, 0.22);
+  --syz-on-accent: #FFF2F4;
+  --syz-on-accent-muted: rgba(255, 242, 244, 0.80);
+
+  /* Text Hierarchy */
+  --syz-text-primary: #F5F5F7;
+  --syz-text-secondary: #9E9EA9;
+  --syz-text-tertiary: #656570;
+
+  /* Understated Functional States & Structural Hairline */
+  --syz-state-success: #2E9E6B;
+  --syz-state-warning: #D99126;
+  --syz-state-error: #E5484D;
+  --syz-state-error-wash: #260B10;
+  --syz-state-info: #8E8E9A;
+  --syz-hairline: #1C1C22;
+
+  /* Muted Monogram Avatar Tones */
+  --syz-tone-0: #23070D;
+  --syz-tone-1: #1D1F28;
+  --syz-tone-2: #1B2420;
+  --syz-tone-3: #241D26;
+
+  /* Typography */
+  --syz-font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --syz-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --syz-text-micro: 11px;
+  --syz-text-caption: 12px;
+  --syz-text-secondary-size: 13px;
+  --syz-text-body: 15px;
+  --syz-text-heading: 17px;
+  --syz-text-title: 22px;
+  --syz-text-display: 28px;
+  --syz-leading-micro: 14px;
+  --syz-leading-caption: 16px;
+  --syz-leading-secondary: 18px;
+  --syz-leading-body: 21px;
+  --syz-leading-heading: 22px;
+  --syz-leading-title: 28px;
+  --syz-leading-display: 34px;
+
+  /* Spacing Grid (4 / 8 / 12 / 16 / 20 / 24) */
+  --syz-space-1: 4px;
+  --syz-space-2: 8px;
+  --syz-space-3: 12px;
+  --syz-space-4: 16px;
+  --syz-space-5: 20px;
+  --syz-space-6: 24px;
+
+  /* Component Radii */
+  --syz-radius-xs: 6px;
+  --syz-radius-sm: 10px;
+  --syz-radius-md: 14px;
+  --syz-radius-lg: 18px;
+  --syz-radius-bubble: 18px;
+  --syz-radius-bubble-inner: 5px;
+  --syz-radius-avatar: 12px;
+  --syz-radius-full: 999px;
+
+  /* Motion & Tactile Curves (Critically / Near-Critically Damped, Non-Bouncy) */
+  --syz-duration-fast: 140ms;
+  --syz-duration-base: 220ms;
+  --syz-duration-spring: 260ms;
+  --syz-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --syz-press-scale: 0.97;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --syz-duration-fast: 0ms;
+    --syz-duration-base: 0ms;
+    --syz-duration-spring: 0ms;
+    --syz-press-scale: 1;
+  }
+}

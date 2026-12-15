@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="chat_background">#000000</color>
+    <color name="chat_thread_bg">#000000</color>
+    <color name="chat_surface">#121216</color>
+    <color name="chat_field">#1A1A20</color>
+    <color name="chat_elevated">#24242C</color>
+    <color name="chat_selected">#23070D</color>
+    <color name="chat_primary">#A4162E</color>
+    <color name="chat_on_primary">#FFF2F4</color>
+    <color name="chat_accent">#BD1E38</color>
+    <color name="chat_sub">#BD1E38</color>
+    <color name="chat_on_accent">#FFF2F4</color>
+    <color name="chat_ink">#F5F5F7</color>
+    <color name="chat_muted">#9E9EA9</color>
+    <color name="chat_divider">#1C1C22</color>
+    <color name="chat_outgoing">#A4162E</color>
+    <color name="chat_outgoing_ink">#FFF2F4</color>
+    <color name="chat_outgoing_muted">#CCFFF2F4</color>
+    <color name="chat_incoming">#121216</color>
+    <color name="chat_brand_background">#121216</color>
+    <color name="chat_error">#E5484D</color>
+    <color name="chat_ok">#2E9E6B</color>
+    <style name="SyzweftChat" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:alertDialogTheme">@style/SyzweftDialog</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowBackground">@color/chat_background</item>
+        <item name="android:colorAccent">@color/chat_accent</item>
+        <item name="android:statusBarColor">@color/chat_background</item>
+        <item name="android:navigationBarColor">@color/chat_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="SyzweftDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/chat_sheet</item>
+        <item name="android:colorAccent">@color/chat_accent</item>
+        <item name="android:textColorPrimary">@color/chat_ink</item>
+        <item name="android:textColorSecondary">@color/chat_muted</item>
+        <item name="android:buttonBarButtonStyle">@style/SyzweftDialogAction</item>
+    </style>
+    <style name="SyzweftDialogAction" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/chat_accent</item>
+    </style>
+</resources>

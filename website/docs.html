@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Docs | Syzweft</title>
+  <meta name="description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Docs | Syzweft v0.30" />
+  <meta property="og:description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:image" content="assets/og-preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="820" />
+  <meta property="og:image:alt" content="Syzweft preview for Android and Linux" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+
+  <div class="site-shell">
+    <header data-shared-header></header>
+
+    <main>
+      <section class="section-void">
+        <div class="container">
+          <span class="kicker-amber">Syzweft v0.30</span>
+          <h1 class="heading-sm">User guide</h1>
+          <div class="docs-grid release-guide">
+            <nav class="docs-nav" aria-label="Guide sections">
+              <a class="active" href="#quickstart">Get started</a><a href="#messages">Messages and calls</a>
+              <a href="#transfer">File transfer</a><a href="#relay">Connection settings</a>
+              <a href="#migration">Move chats</a><a href="#privacy">Privacy</a>
+              <a href="#android-build">Build and verify</a>
+            </nav>
+            <div>
+              <section class="docs-section" id="quickstart"><h2>Get started</h2>
+                <ol><li><a href="downloads.html">Install the Android APK or extract and run the Linux bundle.</a></li>
+                <li>Choose a device passphrase on first use. Keep it somewhere safe.</li>
+                <li>Open <strong>New chat → Invite someone</strong>. Share the QR or link with someone you trust and ask them to confirm in <strong>Add contact</strong>.</li></ol>
+                <p>Linux uses a local browser interface. Its launcher keeps encrypted device data under <code>$XDG_DATA_HOME/syzweft</code> or <code>~/.local/share/syzweft</code>.</p>
+              </section>
+              <section class="docs-section" id="messages"><h2>Messages and calls</h2>
+                <p>Start a DM or use <strong>New chat → New group</strong>. Group info contains member and admin controls. Reply from a message on desktop or from the text selection menu on Android. Use <strong>Chat options → Find in chat</strong> to search the local conversation.</p>
+                <p>Open <strong>Message options</strong> to react, edit your own text, or delete your own message for everyone. Both devices need v0.29 or newer. Changes queue on your device until peers reconnect. Previously exported copies remain with the recipient.</p>
+                <p>Unread counts stay on your device. Reach the latest messages to mark a chat read, or use <strong>Chat options → Mute message alerts</strong> to silence message and file alerts for one chat.</p>
+                <p>Use <strong>Privacy</strong> in the Linux chat list or <strong>App options → Chat privacy</strong> on Android to turn on typing indicators or read receipts. Both switches start off and work in DMs and groups when participating devices enable the same switch in v0.30 or newer. Typing expires on its own. Read receipts queue on your device and clear from the queue if you switch them off.</p>
+                <p>Record a voice note from the composer or start a voice or video call from the conversation header. Group calls support up to six people. On Android, keep the call screen open during a call.</p>
+              </section>
+              <section class="docs-section" id="transfer"><h2>File transfer</h2>
+                <p>Attach a file in a chat, then choose <strong>Save file</strong> on the receiving device while the sender is reachable. A partially received file can resume from verified bytes. Standalone transfer tools live in the Android app options and Linux Tools menu.</p>
+                <h3 id="resume">Verified checkpoints</h3><p>Syzweft checks the saved prefix before resuming. A finished standalone receive stays encrypted until explicitly exported.</p>
+                <div class="playground-box">
+                  <div class="playground-toolbar">
+                    <span>Interactive wire fingerprint (SHA-256)</span>
+                    <label class="playground-file-label">
+                      Choose local file
+                      <input type="file" data-playground-file />
+                    </label>
+                  </div>
+                  <input class="playground-input" type="text" placeholder="Type text or choose a file to inspect syzweft/transfer/2 framing…" data-playground-input aria-label="Test text for SHA-256 wire offer" />
+                  <pre class="playground-output" data-playground-output></pre>
+                </div>
+                <h3 id="outbox">Queued delivery</h3><p>Queued messages stay on the sender’s device and retry when both devices are reachable. The live relay does not store a copy for later delivery.</p>
+              </section>
+              <section class="docs-section" id="relay"><h2>Connection settings</h2>
+                <p>Apps prefer a direct connection and can fall back to Iroh’s live relay. Set the same compatible HTTPS relay on both devices for self-hosting, or select direct-only mode. The standalone CLI uses explicit <code>--relay-url</code> selection.</p>
+                <p>Android’s unlocked background connection can post incoming message and call notifications. Reopen and unlock after a reboot or force-stop. Linux needs the Syzweft process running and <code>notify-send</code> for desktop alerts.</p>
+              </section>
+              <section class="docs-section" id="migration"><h2>Move chats to a new phone</h2>
+                <p>Choose <strong>Move chats</strong> on a fresh Android installation and enter the old phone’s passphrase. Scan that QR from <strong>Move chats</strong> on the old phone, then confirm. Keep both phones open until the transfer finishes. Unlock the new phone with the old passphrase.</p>
+              </section>
+              <section class="docs-section" id="privacy"><h2>Privacy</h2>
+                <p>History is encrypted on each device. Relays can see connection metadata and forward live encrypted traffic. Share invitations privately. Recovery depends on keeping access to your device data and passphrase.</p>
+                <h3 id="hardware">Hardware approvals</h3><p>The optional standalone file tools use separate Android Keystore or TPM-backed signing workflows. <a href="releases/technical-report.md">Read the technical report</a> for the threat model and protocol details.</p>
+                <h3 id="protocol">Wire protocols</h3><p><code>syzweft/chat/1</code> handles chat and signaling. <code>syzweft/chat-move/1</code> handles migration. <code>syzweft/transfer/2</code> handles standalone verified file transfer.</p>
+              </section>
+              <section class="docs-section" id="android-build"><h2>Build and verify</h2>
+                <p>Check the downloads using <a href="releases/SHA256SUMS.txt">SHA-256 checksums</a>. The <a href="releases/README.md">release README</a> has Linux and Android build commands, APK signing instructions, and the developer CLI workflow.</p>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer data-shared-footer></footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

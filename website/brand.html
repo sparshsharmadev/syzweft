@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brand &amp; IP | Syzweft</title>
+  <meta name="description" content="Official Syzweft brand guidelines, logo assets, motion identity, and intellectual property policy." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Syzweft — Intellectual Property &amp; Brand" />
+  <meta property="og:description" content="Official Syzweft brand guidelines, logo assets, motion identity, and intellectual property policy." />
+  <meta property="og:image" content="assets/og-preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="820" />
+  <meta property="og:image:alt" content="Syzweft preview for Android and Linux" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+
+  <div class="site-shell">
+    <header data-shared-header></header>
+
+    <main class="container">
+      <section class="page-header" data-reveal>
+        <span class="kicker-amber">Identity &amp; Legal</span>
+        <h1 class="display-xl" style="margin-bottom: 24px;">Brand &amp; IP.</h1>
+        <p class="body-light">
+          Syzweft’s source code is open under Apache-2.0. This page provides the Syzweft name, constellation S, wordmarks, and motion assets
+          for editorial use.
+        </p>
+      </section>
+
+      <section class="section-void" id="motion">
+        <div class="split-2">
+          <div data-reveal>
+            <span class="kicker-amber">01 · Motion Identity</span>
+            <h2 class="heading-sm">Constellation reveal.</h2>
+            <p class="body-mist">
+              The Syzweft motion mark traces the celestial alignment of the constellation <em>S</em>
+              into the handwritten <em>yzweft</em> wordmark. On dark surfaces, it renders in pure Bone
+              White against Void.
+            </p>
+            <a class="ghost-link" href="assets/syzweft.mp4" download>Download MP4 reveal</a>
+          </div>
+
+          <div data-reveal>
+            <video class="brand-motion" src="assets/syzweft.mp4" autoplay loop muted playsinline aria-label="Syzweft animated logo reveal"></video>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-void" id="marks">
+        <div class="split-2 top-align" style="margin-bottom: 48px;">
+          <div data-reveal>
+            <span class="kicker-amber">02 · Script Wordmark</span>
+            <h2 class="heading-sm">Dark &amp; light lockups.</h2>
+            <p class="body-mist">
+              Always preserve clear space around the constellation nodes. Never stretch, skew, or add
+              drop shadows to the wordmark.
+            </p>
+            <div class="cta-row" style="margin-top: 12px;">
+              <a class="btn-pill" href="assets/syzweft-logo-white.svg" download>White SVG</a>
+              <a class="ghost-link" href="assets/syzwift-cropped.svg" download>Black SVG (Cropped)</a>
+              <a class="ghost-link" href="assets/syzwift.svg" download>Full Canvas SVG</a>
+              <a class="ghost-link" href="assets/constellation-s.svg" download>Constellation S</a>
+            </div>
+          </div>
+
+          <div data-reveal>
+            <div class="specimen-dark">
+              <span class="kicker-iris">On Void (#000000)</span>
+              <img src="assets/syzweft-logo-white.svg" alt="Syzweft white logo" style="height: 84px; width: auto; margin-top: 12px;" />
+            </div>
+            <div class="specimen-light">
+              <img src="assets/syzwift-cropped.svg" alt="Syzweft black logo" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-void" id="tokens">
+        <div class="split-2 top-align">
+          <div data-reveal>
+            <span class="kicker-amber">03 · Color &amp; Type</span>
+            <h2 class="heading-sm">Constellation on black velvet.</h2>
+            <p class="body-mist">
+              Pure <code>#000000</code> Void dominates every surface. Display headlines use Space Grotesk up to 113px at
+              weight 400 with <code>-0.04em</code> tracking; reading copy uses IBM Plex Sans at weight 400 for clean legibility.
+            </p>
+          </div>
+
+          <div data-reveal>
+            <div class="swatch-row">
+              <button class="swatch-item swatch-copy" type="button" data-copy-value="#000000" aria-label="Copy Void hex #000000">
+                <span class="swatch-dot" style="background: #000000; border: 1px solid #9a9a9a;"></span>
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Void</div>
+                  <div style="font-family: var(--font-mono); font-size: 12px; color: var(--color-ash-gray);" data-copy-label>#000000</div>
+                </div>
+              </button>
+              <button class="swatch-item swatch-copy" type="button" data-copy-value="#ffffff" aria-label="Copy Bone White hex #ffffff">
+                <span class="swatch-dot" style="background: #ffffff; border: 1px solid var(--color-hairline);"></span>
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Bone White</div>
+                  <div style="font-family: var(--font-mono); font-size: 12px; color: var(--color-ash-gray);" data-copy-label>#ffffff</div>
+                </div>
+              </button>
+              <button class="swatch-item swatch-copy" type="button" data-copy-value="#ff3b9a" aria-label="Copy Electric Rose hex #ff3b9a">
+                <span class="swatch-dot" style="background: #ff3b9a;"></span>
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Electric Rose</div>
+                  <div style="font-family: var(--font-mono); font-size: 12px; color: var(--color-ash-gray);" data-copy-label>#ff3b9a</div>
+                </div>
+              </button>
+              <button class="swatch-item swatch-copy" type="button" data-copy-value="#ffb829" aria-label="Copy Saffron Spark hex #ffb829">
+                <span class="swatch-dot" style="background: #ffb829;"></span>
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Saffron Spark</div>
+                  <div style="font-family: var(--font-mono); font-size: 12px; color: var(--color-ash-gray);" data-copy-label>#ffb829</div>
+                </div>
+              </button>
+              <button class="swatch-item swatch-copy" type="button" data-copy-value="#15846e" aria-label="Copy Deep Verdant hex #15846e">
+                <span class="swatch-dot" style="background: #15846e;"></span>
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Deep Verdant</div>
+                  <div style="font-family: var(--font-mono); font-size: 12px; color: var(--color-ash-gray);" data-copy-label>#15846e</div>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-void" id="ip">
+        <div class="split-2 top-align" style="margin-bottom: 48px;">
+          <div data-reveal>
+            <span class="kicker-amber">04 · Intellectual Property</span>
+            <h2 class="heading-sm">Open code. Protected trust.</h2>
+          </div>
+          <p class="body-mist" data-reveal>
+            The source-code license and the brand usage policy apply to different materials.
+          </p>
+        </div>
+
+        <div class="platform-row">
+          <span class="platform-status">Ownership &amp; Notice</span>
+          <h3 class="heading-2xs" style="margin: 0;">Copyright © 2026 Syzweft</h3>
+          <p class="body-mist" style="margin: 0;">
+            This brand kit covers the <strong>Syzweft</strong> name, constellation S, script wordmark,
+            and motion reveal.
+          </p>
+        </div>
+
+        <div class="platform-row">
+          <span class="platform-status">Permitted vs. Restricted</span>
+          <h3 class="heading-2xs" style="margin: 0;">Brand Usage Policy</h3>
+          <p class="body-mist" style="margin: 0;">
+            You may use the name and supplied artwork to identify Syzweft in articles, reviews,
+            and links to the project. Give redistributed forks their own name and artwork, and make
+            their authorship clear.
+          </p>
+        </div>
+
+        <div class="platform-row">
+          <span class="platform-status">Code License</span>
+          <h3 class="heading-2xs" style="margin: 0;">Apache License 2.0</h3>
+          <p class="body-mist" style="margin: 0;">
+            You may use, modify, and redistribute the source under <a href="releases/LICENSE.txt">Apache-2.0</a>.
+            See the brand usage policy above for the name and artwork.
+          </p>
+        </div>
+
+        <div class="platform-row">
+          <span class="platform-status planned">Planned · Handle Verification</span>
+          <h3 class="heading-2xs" style="margin: 0;"><code>@sparsh</code> Identity Binding</h3>
+          <p class="body-mist" style="margin: 0;">
+            The proposed design would verify a public binding between <code>@sparsh</code> and the
+            founder’s public key. The current preview identifies contacts by device keys.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer data-shared-footer></footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

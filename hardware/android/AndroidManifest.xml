@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.syzweft.signingtest" android:versionCode="34" android:versionName="0.34-preview">
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <application android:name=".ChatTheme" android:label="Syzweft" android:debuggable="true" android:icon="@drawable/syzweft_icon"
+        android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
+        <activity android:name=".ChatActivity" android:exported="true" android:launchMode="singleTop"
+            android:theme="@style/SyzweftChat"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="syzweft" android:host="invite" android:pathPrefix="/" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".InviteScannerActivity" android:exported="false" />
+        <activity android:name=".MediaActivity" android:exported="false"
+            android:theme="@style/SyzweftChat"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".SendFileActivity" android:theme="@style/SyzweftChat" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <receiver android:name=".DeliveryRestart" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".MessageService" android:exported="false"
+            android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />
+        <activity android:name=".LinkApproval" android:theme="@style/SyzweftChat" android:exported="true"
+            android:permission="android.permission.DUMP" />
+    </application>
+    <instrumentation android:name=".SigningTest"
+        android:targetPackage="dev.syzweft.signingtest" />
+</manifest>

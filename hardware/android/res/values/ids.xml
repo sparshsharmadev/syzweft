@@ -1,0 +1,6 @@
+<resources>
+    <item name="preview_action" type="id"/>
+    <item name="syz_spring_scale" type="id"/>
+    <item name="syz_spring_tx" type="id"/>
+    <item name="syz_spring_ty" type="id"/>
+</resources>

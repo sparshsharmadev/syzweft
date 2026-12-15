@@ -1,0 +1,14 @@
+# Android preview builds use cargo build --config hardware/android/media-profile.toml.
+# Keep streaming ciphers and hashing out of the unoptimized debug hot path.
+[profile.dev.package.chacha20]
+opt-level = 3
+[profile.dev.package.chacha20poly1305]
+opt-level = 3
+[profile.dev.package.poly1305]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.age]
+opt-level = 3
+[profile.dev.package.scrypt]
+opt-level = 3

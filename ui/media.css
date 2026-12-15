@@ -1,0 +1,85 @@
+.media-page {margin:0;background:#090a0d;color-scheme:dark}
+dialog.media-panel {
+  color-scheme:dark;box-sizing:border-box;margin:auto;padding:clamp(20px,4vw,36px) clamp(16px,4vw,28px) clamp(18px,3.5vw,28px);
+  width:min(760px,95vw);max-width:100vw;max-height:100dvh;height:min(720px,94dvh);
+  background:radial-gradient(circle at 50% 18%,rgba(94,106,210,0.20),#12141b 48%,#090a0d 100%);
+  color:#f4f5f8;box-shadow:0 28px 90px rgba(0,0,0,0.85);border:1px solid rgba(255,255,255,0.12);border-radius:18px;
+  text-align:center;font:15px/1.4 "IBM Plex Sans",system-ui,-apple-system,sans-serif;
+}
+.media-panel::backdrop {background:rgba(4,6,12,0.82);backdrop-filter:blur(8px)}
+.media-panel[open] {display:flex;align-items:center;flex-direction:column;justify-content:space-between;gap:8px}
+.media-panel [hidden] {display:none!important}
+.media-badge {
+  display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;
+  background:#181b24;border:1px solid rgba(255,255,255,0.12);color:#82889c;font:600 11px/1 system-ui,sans-serif;
+  letter-spacing:.03em;text-transform:uppercase;margin-bottom:4px;
+}
+.media-badge svg {width:13px;height:13px;stroke:#8c96ff;stroke-width:2;fill:none}
+.media-panel h2 {font:700 clamp(22px,5.5vw,32px)/1.15 "IBM Plex Sans",system-ui,sans-serif;letter-spacing:-0.03em;max-width:100%;overflow-wrap:anywhere;margin:8px 0 0}
+.media-panel p {color:#82889c;margin:2px 0 6px;font-size:14px}
+.media-panel time {font-variant-numeric:tabular-nums;letter-spacing:.06em;color:#8c96ff;font-weight:700;font-size:15px;min-height:20px}
+.media-orb {
+  position:relative;display:grid;place-items:center;margin:auto 0 6px;width:118px;height:118px;border-radius:26px;
+  background:#1d2136;border:1px solid rgba(140,150,255,0.42);color:#8c96ff;
+  box-shadow:0 0 0 10px rgba(94,106,210,0.09),0 0 0 24px rgba(94,106,210,0.04);
+}
+.media-orb svg {width:40px;height:40px;stroke:#8c96ff;stroke-width:1.85;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.media-orb .media-avatar-img {width:100%;height:100%;object-fit:cover;border-radius:25px;display:block}
+.media-orb .media-monogram {font:700 40px/1 "IBM Plex Sans",system-ui,sans-serif;letter-spacing:-0.03em;color:#ffffff}
+.media-orb .media-orb-badge {
+  position:absolute;right:-4px;bottom:-4px;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;
+  background:#12141b;border:2px solid #090a0d;box-shadow:0 0 0 1px rgba(255,255,255,0.14);
+}
+.media-orb .media-orb-badge svg {width:16px;height:16px;stroke:#8c96ff;stroke-width:2}
+@media (prefers-reduced-motion:no-preference) {
+  .media-orb[data-live=true] {animation:call-pulse 1.8s ease-in-out alternate infinite}
+  @keyframes call-pulse {to {box-shadow:0 0 0 16px rgba(94,106,210,0.14),0 0 0 38px rgba(94,106,210,0.05)}}
+}
+.media-actions {
+  margin:auto 0 0;display:flex;justify-content:center;flex-wrap:wrap;gap:14px 16px;
+  background:#181b24;border:1px solid rgba(255,255,255,0.12);padding:14px 18px;border-radius:16px;max-width:100%;
+}
+.media-actions button {
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;
+  background:transparent;border:0;padding:0;margin:0;cursor:pointer;color:#e5e5ec;
+  min-width:60px;min-height:48px;
+  transition:transform 0.16s cubic-bezier(0.16,1,0.3,1),opacity 0.16s ease;
+}
+.media-actions button:active:not(:disabled) {transform:scale(0.93)}
+.media-actions button:disabled {opacity:.45;cursor:not-allowed}
+.media-actions button .media-ico {
+  width:56px;height:56px;border-radius:999px;display:grid;place-items:center;
+  background:#1c1c23;border:1px solid #2e2e38;color:#ffffff;
+  transition:background-color 0.15s ease,border-color 0.15s ease;
+}
+.media-actions button:hover:not(:disabled) .media-ico {background:#262630}
+.media-actions button svg {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.media-actions button .media-lbl {
+  font:600 11.5px/1.15 "IBM Plex Sans",system-ui,sans-serif;color:#b4b4c0;white-space:nowrap;
+}
+.media-actions button[data-state="Accept"] .media-ico {width:62px;height:62px;background:#10b981;border-color:#34d399;color:#051b12}
+.media-actions button[data-state="Accept"] svg {fill:currentColor;stroke:none;width:25px;height:25px}
+.media-actions button[data-state="Accept"] .media-lbl {color:#6ee7b7}
+.media-actions button[data-state="Decline"] .media-ico {width:62px;height:62px;background:#e11d48;border-color:#fb7185;color:#ffffff}
+.media-actions button[data-state="Decline"] svg {fill:currentColor;stroke:none;width:26px;height:26px}
+.media-actions button[data-state="Decline"] .media-lbl {color:#fda4af}
+.media-actions button[data-state="Close"] .media-ico {background:#23232b;border-color:#383844;color:#ffffff}
+.media-actions button.toggled .media-ico {background:#ffffff;border-color:#ffffff;color:#111116}
+.media-actions button.toggled .media-lbl {color:#ffffff}
+.media-actions button[hidden] {display:none!important}
+.media-panel:not(.video-call) .media-streams,.video-call .media-orb {display:none}
+.video-call .media-streams {display:grid;position:relative;width:100%;flex:1;min-height:140px;gap:8px;margin:8px 0;grid-auto-rows:minmax(0,1fr)}
+.media-streams:has(.remote ~ .remote) {grid-template-columns:1fr 1fr}
+.media-streams section {position:relative;min-width:0;min-height:0;background:#07070a;overflow:hidden;border-radius:16px;border:1px solid #26262e}
+.media-streams video {width:100%;height:100%;object-fit:contain}
+.media-streams section.local:not(:only-child) {position:absolute;right:10px;bottom:10px;z-index:2;width:28%;height:32%;box-shadow:0 8px 24px rgba(0,0,0,0.8);border:1px solid rgba(255,255,255,0.28)}
+.media-streams .local video {transform:scaleX(-1);object-fit:cover}
+.media-streams span {position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,0.68);border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:3px 9px;font-size:12px;color:#ffffff}
+.media-page dialog.media-panel {height:100dvh;width:100vw;border:0;border-radius:0;background:radial-gradient(circle at 50% 18%,rgba(94,106,210,0.16),#090a0d 62%);padding:16px 14px 20px}
+.media-page .media-actions {background:rgba(14,14,19,0.92);width:100%;box-sizing:border-box;justify-content:space-evenly;gap:10px 8px;padding:14px 10px}
+@media(max-width:480px){
+  .media-actions button {min-width:52px}
+  .media-actions button .media-ico {width:50px;height:50px}
+  .media-actions button[data-state="Accept"] .media-ico,.media-actions button[data-state="Decline"] .media-ico {width:56px;height:56px}
+  .media-panel.video-call{padding:10px 8px 14px}
+}

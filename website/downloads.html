@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Downloads | Syzweft</title>
+  <meta name="description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Downloads | Syzweft v0.30" />
+  <meta property="og:description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:image" content="assets/og-preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="820" />
+  <meta property="og:image:alt" content="Syzweft preview for Android and Linux" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+
+  <div class="site-shell">
+    <header data-shared-header></header>
+
+    <main>
+      <section class="section-void">
+        <div class="container">
+          <span class="kicker-amber">v0.30 · Preview</span>
+          <h1 class="heading-sm">Download Syzweft</h1>
+          <p class="body-mist">Android and Linux builds are available here.</p>
+          <div class="release-grid">
+            <article class="release-card" id="android">
+              <span class="release-meta">APK · 15 MiB · arm64-v8a</span>
+              <h2 class="heading-2xs">Android</h2>
+              <p>Android 12 or newer on a 64-bit ARM device. Install the signed debug APK as an app update or a fresh install.</p>
+              <div class="release-hash-row">
+                <code title="4685d7b9871e70e0d123d7d62e188a5ee0c92e0da51519792e6e906d1171b835">sha256: 4685d7b9…1171b835</code>
+                <button class="copy-link" type="button" data-copy-value="4685d7b9871e70e0d123d7d62e188a5ee0c92e0da51519792e6e906d1171b835">Copy</button>
+              </div>
+              <div class="release-card-actions">
+                <a class="btn-pill" href="releases/Syzweft-0.30-Android-arm64-debug.apk" download>Download APK</a>
+              </div>
+            </article>
+            <article class="release-card" id="linux">
+              <span class="release-meta">TAR.GZ · 24 MiB · x86_64</span>
+              <h2 class="heading-2xs">Linux</h2>
+              <p>x86-64 Linux with glibc 2.39 or newer. Extract the bundle and run <code>./start-syzweft</code>. The desktop opens in your browser.</p>
+              <div class="release-hash-row">
+                <code title="962d651af08ef17abcfd8959192796bfcd2a7c90272e24809a8f3e2080ed9747">sha256: 962d651a…80ed9747</code>
+                <button class="copy-link" type="button" data-copy-value="962d651af08ef17abcfd8959192796bfcd2a7c90272e24809a8f3e2080ed9747">Copy</button>
+              </div>
+              <div class="release-card-actions">
+                <a class="btn-pill" href="releases/Syzweft-0.30-Linux-x86_64.tar.gz" download>Download Linux bundle</a>
+              </div>
+            </article>
+            <article class="release-card" id="source">
+              <span class="release-meta">TAR.GZ · 643 KiB · Rust 1.99</span>
+              <h2 class="heading-2xs">Source</h2>
+              <p>Rust core, Linux desktop, Android app, tests, and local website files. Build with Rust 1.99 and the locked dependencies.</p>
+              <div class="release-hash-row">
+                <code title="afdc19ea3f4be27b933353ac66171bb73ca846cc81f6459be4368d100546a48f">sha256: afdc19ea…0546a48f</code>
+                <button class="copy-link" type="button" data-copy-value="afdc19ea3f4be27b933353ac66171bb73ca846cc81f6459be4368d100546a48f">Copy</button>
+              </div>
+              <div class="release-card-actions">
+                <a class="ghost-link" href="releases/Syzweft-0.30-source.tar.gz" download>Download source</a>
+              </div>
+            </article>
+          </div>
+          <p class="release-note">The Linux bundle includes the CLI. A Chromium-family browser is recommended for calls, and Zenity or KDialog supplies file selection. iOS, Windows, and macOS packages are unavailable in this preview.</p>
+          <div class="code-block">
+            <div class="code-meta">
+              <span>Verify checksums locally</span>
+              <button class="copy-link" type="button" data-copy-btn>Copy</button>
+            </div>
+            <pre>sha256sum -c SHA256SUMS.txt --ignore-missing</pre>
+          </div>
+          <div class="cta-row">
+            <a class="ghost-link" href="releases/SHA256SUMS.txt">SHA-256 checksums</a>
+            <a class="ghost-link" href="docs.html#quickstart">Setup guide</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer data-shared-footer></footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

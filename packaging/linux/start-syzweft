@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+app_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+data_dir=${XDG_DATA_HOME:-"$HOME/.local/share"}/syzweft
+
+for arg do
+    case "$arg" in
+        --state|--state=*) exec "$app_dir/syzweft-desktop" "$@" ;;
+    esac
+done
+exec "$app_dir/syzweft-desktop" --state "$data_dir" "$@"

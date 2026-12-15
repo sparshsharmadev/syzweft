@@ -1,0 +1,10 @@
+/target/
+/.syzweft/
+
+.syzweft-*.part
+
+/hardware/__pycache__/
+/.syzweft-desktop/
+*.jks
+.firebase/
+

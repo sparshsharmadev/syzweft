@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Syzweft | Private Messaging for Android and Linux</title>
+  <meta name="description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Syzweft v0.30 Technical Preview" />
+  <meta property="og:description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:image" content="assets/og-preview.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="820" />
+  <meta property="og:image:alt" content="Syzweft preview for Android and Linux" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="stage-canvas" aria-hidden="true"></canvas>
+
+  <nav class="syzygy-rail" aria-label="Scroll sections">
+    <div class="rail-counter"><span data-rail-current>01</span> / 06</div>
+    <button class="rail-dot active" type="button" data-rail-dot aria-label="Overview"></button>
+    <button class="rail-dot" type="button" data-rail-dot aria-label="Delivery routes"></button>
+    <button class="rail-dot" type="button" data-rail-dot aria-label="Messages and calls"></button>
+    <button class="rail-dot" type="button" data-rail-dot aria-label="Resumable streaming"></button>
+    <button class="rail-dot" type="button" data-rail-dot aria-label="Post-quantum encryption"></button>
+    <button class="rail-dot" type="button" data-rail-dot aria-label="Release and verification"></button>
+  </nav>
+
+  <div class="site-shell">
+    <header data-shared-header></header>
+
+    <main>
+      <section class="scene-band hero-band" data-scene="0">
+        <div class="container">
+          <div class="scene-copy" data-reveal>
+            <span class="kicker-amber">v0.30 Preview · Android + Linux</span>
+            <h1 class="display-xl" data-kinetic>Private chats. Files in full.</h1>
+            <p class="body-light">
+              Message your people, make calls, and share original files.
+              Chats live on your devices. When a file transfer drops, it can pick up from verified bytes.
+            </p>
+            <div class="cta-row">
+              <a class="btn-pill" href="downloads.html">Get Syzweft</a>
+              <a class="ghost-link" href="docs.html#quickstart">Get started</a>
+            </div>
+            <div class="hero-hint" aria-hidden="true">
+              <span class="hero-hint-dot"></span>
+              <span>Scroll to morph · Click field to pulse</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene-band" data-scene="1">
+        <div class="container">
+          <div class="scene-copy" data-reveal>
+            <div class="route-switch" role="tablist" aria-label="Delivery routes">
+              <button class="route-btn" type="button" role="tab" aria-selected="true" data-route-btn="direct">
+                <span class="dot-indicator"></span> Direct
+              </button>
+              <button class="route-btn" type="button" role="tab" aria-selected="false" data-route-btn="outbox">
+                <span class="dot-indicator"></span> Queued
+              </button>
+              <button class="route-btn" type="button" role="tab" aria-selected="false" data-route-btn="relay">
+                <span class="dot-indicator"></span> Relay
+              </button>
+            </div>
+            <span class="kicker-amber" data-route-kicker>Direct first</span>
+            <h2 class="heading-sm" data-route-title>Direct device-to-device QUIC.</h2>
+            <p class="body-mist" data-route-body>
+              Files travel directly between devices over authenticated TLS 1.3 with
+              X25519MLKEM768. Direct transfers require no hosted file storage.
+            </p>
+            <div class="telemetry-line" data-route-telemetry>
+              Direct QUIC · Encrypted local outbox
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene-band" data-scene="2">
+        <div class="container">
+          <div class="scene-copy" data-reveal>
+            <span class="kicker-amber">Messages and calls</span>
+            <h2 class="heading-sm">Keep the whole conversation together.</h2>
+            <p class="body-mist">
+              Invite by link or QR. Reply, edit, delete, and react in DMs and groups. Opt in to typing indicators and read receipts. Find old messages on your device, share voice notes, or start a call.
+            </p>
+            <a class="ghost-link" href="docs.html#messages">Explore chats and calls</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene-band" data-scene="3">
+        <div class="container">
+          <div class="scene-copy" data-reveal>
+            <span class="kicker-amber">Original Quality · Verified Resume</span>
+            <h2 class="heading-sm">Drop the connection. Keep every verified byte.</h2>
+            <p class="body-mist">
+              Files stream through bounded QUIC buffers and save to encrypted checkpoints. Restart hours
+              later—Syzweft checks the SHA-256 of the saved prefix and sends only the remainder.
+            </p>
+            <div class="telemetry-line" data-stream-telemetry>
+              STREAMING · BOUNDED BUFFERS · VERIFIED PREFIX CHECKPOINTS
+            </div>
+            <button class="action-link" type="button" data-simulate-drop>Simulate connection drop</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene-band" data-scene="4">
+        <div class="container">
+          <div class="scene-copy" data-reveal>
+            <span class="kicker-amber">Post-Quantum &amp; At-Rest</span>
+            <h2 class="heading-sm">Sealed before it touches disk or wire.</h2>
+            <p class="body-mist">
+              Syzweft peer connections require hybrid <code>X25519MLKEM768</code> key exchange.
+              Chat history and queued files are encrypted on disk. Your device passphrase protects your identity key.
+            </p>
+            <a class="ghost-link" href="docs.html#privacy">Read the privacy model</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="scene-band" data-scene="5">
+        <div class="container" data-reveal>
+          <span class="kicker-amber">Built and tested</span>
+          <div class="stat-row">
+            <div>
+              <div class="stat-num">2,050 MiB</div>
+              <p class="body-mist" style="margin: 0;">Single-file transfer verified byte-for-byte via SHA-256 with bounded memory.</p>
+            </div>
+            <div>
+              <div class="stat-num">0</div>
+              <p class="body-mist" style="margin: 0;">Hosted message databases, cloud inboxes, or central account servers.</p>
+            </div>
+            <div>
+              <div class="stat-num">v0.30</div>
+              <p class="body-mist" style="margin: 0;">Preview builds for Android and Linux. See the technical report for test coverage and limits.</p>
+            </div>
+          </div>
+          <div class="cta-row" style="margin-top: 24px;">
+            <a class="btn-pill" href="downloads.html#android">Get Syzweft</a>
+            <a class="ghost-link" href="about.html">Explore the architecture</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section-void release-preview-band">
+        <div class="container" data-reveal>
+          <span class="kicker-amber">Desktop Preview</span>
+          <h2 class="heading-sm">Built to stay out of the way.</h2>
+          <div class="preview-frame">
+            <div class="preview-chrome" aria-hidden="true">
+              <span class="preview-dots"><span></span><span></span><span></span></span>
+              <span>syzweft-desktop · 127.0.0.1</span>
+            </div>
+            <figure class="release-shot">
+              <img src="assets/chat-preview.png" width="1280" height="820" alt="Syzweft desktop chat with conversation search and voice and video controls" />
+            </figure>
+          </div>
+          <p class="preview-caption">Local Linux desktop UI with in-chat search, encrypted file offers, and voice/video call controls. Android uses native views over the same Rust core.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer data-shared-footer></footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
