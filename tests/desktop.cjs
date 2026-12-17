@@ -71,7 +71,7 @@ async function smoke() {
     await b.route("**/api/pick", route => route.fulfill({json: { path:source, size:contents.length }}));
     await a.route("**/api/pick", route => route.fulfill({json: { path:saved }}));
     await b.click("#chat-attach");
-    await b.locator("#chat-review").getByText("Trip notes.txt").waitFor();
+    await b.locator("#chat-attachment-strip").getByText("Trip notes.txt").waitFor();
     await b.keyboard.press("Escape");
     await b.click("#chat-attach");
     await b.click("#chat-confirm-send");
@@ -80,7 +80,7 @@ async function smoke() {
     await a.click("#chat-files");
     await a.click("#chat-file-list .file-row");
     await a.click("#chat-file-list .chat-save");
-    await a.locator("#chat-file-list").getByText("✓ Saved").waitFor();
+    await a.locator("#chat-file-list").getByText("Saved").waitFor();
     assert.equal(readFileSync(saved, "utf8"), contents);
     await a.keyboard.press("Escape");
     const png = await b.evaluate(() => {
@@ -108,7 +108,7 @@ async function smoke() {
       return dt;
     },png);
     await b.dispatchEvent("#chat-log","drop",{dataTransfer:dropped});
-    await b.locator("#chat-review").getByText("Sunset.png").waitFor();
+    await b.locator("#chat-attachment-strip").getByText("Sunset.png").waitFor();
     await b.click("#chat-confirm-send");
     for (const page of [a,b]) await page.waitForFunction(() => document.querySelector("#chat-log .preview-card img")?.naturalWidth === 360);
     const image = a.locator("#chat-log .preview-card img");
@@ -169,9 +169,9 @@ async function smoke() {
     await a.locator("#chat-contacts .call-card").nth(1).waitFor();
     await a.click('[data-filter="all"]');
     console.log("Verified two-peer voice and video calls with synthetic devices.");
-    await a.click("#theme-btn");
-    assert.equal(await a.getAttribute("html","data-theme"),"light");
-    if (process.env.SYZWEFT_SCREENSHOTS) {await a.waitForTimeout(350);await a.screenshot({path:"target/consumer-light.png"});}
+    assert.equal(await a.locator("#theme-btn, #unlock-theme-btn, .theme-toggle").count(), 0);
+    assert.equal(await a.getAttribute("html","data-theme"),"dark");
+    if (process.env.SYZWEFT_SCREENSHOTS) {await a.waitForTimeout(200);await a.screenshot({path:"target/consumer-dark.png"});}
     await a.click("#chat-settings");
     await a.click("#chat-tools");
     for (const tab of ["send", "receive", "outbox", "identity", "chat"]) {

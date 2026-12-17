@@ -35,7 +35,7 @@ public final class LinkApproval extends Activity {
         super.onCreate(state);
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setBackgroundColor(getColor(R.color.chat_background));
+        screen.setBackgroundColor(SyzweftDesign.BG_AMOLED);
         int padding = Math.round(24 * getResources().getDisplayMetrics().density);
         screen.setPadding(padding, padding, padding, padding);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
@@ -50,7 +50,7 @@ public final class LinkApproval extends Activity {
         setContentView(scroll);
         android.widget.ImageView mark = new android.widget.ImageView(this);
         mark.setImageResource(R.drawable.chat_brand);
-        mark.setColorFilter(getColor(R.color.chat_accent));
+        mark.setColorFilter(SyzweftDesign.CRIMSON_BRIGHT);
         screen.addView(mark, new LinearLayout.LayoutParams(padding * 2, padding * 2));
 
         TextView title = text(screen, "Link your laptop", 26);
@@ -65,11 +65,7 @@ public final class LinkApproval extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             int cardPad = Math.round(18 * getResources().getDisplayMetrics().density);
             card.setPadding(cardPad, cardPad, cardPad, cardPad);
-            android.graphics.drawable.GradientDrawable cardBg = new android.graphics.drawable.GradientDrawable();
-            cardBg.setColor(getColor(R.color.chat_surface));
-            cardBg.setCornerRadius(cardPad);
-            cardBg.setStroke(Math.round(getResources().getDisplayMetrics().density), getColor(R.color.chat_divider));
-            card.setBackground(cardBg);
+            card.setBackground(SyzweftDesign.surface(this, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_LG));
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
             cardParams.bottomMargin = cardPad;
             screen.addView(card, cardParams);
@@ -83,10 +79,8 @@ public final class LinkApproval extends Activity {
             approve.setTextColor(getColor(R.color.chat_on_primary));
             approve.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             approve.setTextSize(15);
-            android.graphics.drawable.GradientDrawable approveBg = new android.graphics.drawable.GradientDrawable();
-            approveBg.setColor(getColor(R.color.chat_primary));
-            approveBg.setCornerRadius(12 * dp);
-            approve.setBackground(approveBg);
+            approve.setBackground(SyzweftDesign.pressable(this, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_MD, true));
+            SpringEngine.attachPress(approve);
             approve.setStateListAnimator(null);
             approve.setMinimumHeight(Math.round(48 * dp));
             approve.setAllCaps(false);
@@ -98,11 +92,8 @@ public final class LinkApproval extends Activity {
             cancel.setText("Cancel");
             cancel.setTextColor(getColor(R.color.chat_ink));
             cancel.setTextSize(15);
-            android.graphics.drawable.GradientDrawable cancelBg = new android.graphics.drawable.GradientDrawable();
-            cancelBg.setColor(getColor(R.color.chat_field));
-            cancelBg.setStroke(Math.round(dp), getColor(R.color.chat_divider));
-            cancelBg.setCornerRadius(12 * dp);
-            cancel.setBackground(cancelBg);
+            cancel.setBackground(SyzweftDesign.pressable(this, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_MD, false));
+            SpringEngine.attachPress(cancel);
             cancel.setStateListAnimator(null);
             cancel.setMinimumHeight(Math.round(48 * dp));
             cancel.setAllCaps(false);

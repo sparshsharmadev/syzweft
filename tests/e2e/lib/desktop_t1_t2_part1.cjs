@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
-const { locate } = require("./desktop_helpers.cjs");
+const { locate, hexId } = require("./desktop_helpers.cjs");
 const { auditAestheticR1, auditViewportOverflow, auditMessageGrouping } = require("./r1_audit.cjs");
 
 const PASS = "correct-horse-e2e-vault";
@@ -85,7 +85,7 @@ function makePart1Tests() {
       assert.ok(ov.ok, `64-char name caused overflow at 320px: ${JSON.stringify(ov)}`);
     },
     "T2-F01-04": async (c) => {
-      const { alice, bob } = await setupUnlockedPair(c);
+      const { alice } = await setupUnlockedPair(c);
       const png = await c.makePngBuffer(alice.page, 180, 180);
       await c.apiCall(alice, "/api/chat", { action: "snapshot" });
       const dt = await alice.page.evaluateHandle((b64) => {
@@ -94,13 +94,26 @@ function makePart1Tests() {
         return d;
       }, png.toString("base64"));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.dispatchEvent("#chat-log, [data-testid='message-stream']", "drop", { dataTransfer: dt });
+      await (await locate(alice.page, "message-stream", c.mode)).dispatchEvent("drop", { dataTransfer: dt });
+      const strip = await locate(alice.page, "attachment-preview-strip", c.mode);
+      await strip.waitFor({ state: "visible" });
       const sendBtn = alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first();
-      if (await sendBtn.isVisible().catch(() => false)) await sendBtn.click();
-      await alice.page.locator(".preview-card img, [data-testid='message-item'] img").first().waitFor({ state: "visible" });
-      await alice.page.locator(".preview-card img, [data-testid='message-item'] img").first().click();
+      await sendBtn.waitFor({ state: "visible" });
+      await sendBtn.click();
+      const img = alice.page.locator(".preview-card img, [data-testid='message-item'] img").first();
+      await img.waitFor({ state: "visible" });
+      await img.click();
+      await (await locate(alice.page, "media-lightbox", c.mode)).waitFor({ state: "visible" });
       const r1 = await auditAestheticR1(alice.page, { expectCrimson: false });
       assert.equal(r1.metrics.forbiddenTokens.length, 0, `Forbidden tokens in lightbox: ${r1.metrics.forbiddenTokens}`);
+      await alice.page.keyboard.press("Escape");
+      const voiceBtn = (await locate(alice.page, "voice-call-btn", c.mode)).first();
+      await voiceBtn.waitFor({ state: "visible" });
+      await voiceBtn.click();
+      await (await locate(alice.page, "call-panel", c.mode)).first().waitFor({ state: "visible" });
+      const r1Call = await auditAestheticR1(alice.page, { expectCrimson: false });
+      assert.equal(r1Call.metrics.forbiddenTokens.length, 0, `Forbidden tokens in WebRTC call surface: ${r1Call.metrics.forbiddenTokens}`);
+      await (await locate(alice.page, "call-close", c.mode)).first().click();
     },
     "T2-F01-05": async (c) => {
       const alice = await c.spawnPeer("alice");
@@ -299,12 +312,16 @@ function makePart1Tests() {
       });
       await alice.page.reload({ waitUntil: "domcontentloaded" });
       await c.unlockExistingPeer(alice, PASS);
-      const scanBtn = alice.page.locator("#chat-scan, [data-testid='scan-qr-btn']");
-      if (await scanBtn.count()) {
-        await alice.page.locator("#chat-new-menu summary, [data-testid='new-chat-btn']").first().click().catch(() => {});
-        await scanBtn.first().click();
-        await alice.page.getByText(/camera access|paste an invite/i).first().waitFor({ state: "visible" });
-      }
+      const newChatBtn = (await locate(alice.page, "new-chat-btn", c.mode)).first();
+      await newChatBtn.waitFor({ state: "visible" });
+      await newChatBtn.click();
+      const scanBtn = (await locate(alice.page, "scan-qr-btn", c.mode)).first();
+      await scanBtn.waitFor({ state: "visible" });
+      await scanBtn.click();
+      await alice.page.getByText(/camera access|paste an invite/i).first().waitFor({ state: "visible" });
+      const pasteInput = alice.page.getByPlaceholder(/invite link/i).first();
+      await pasteInput.waitFor({ state: "visible" });
+      assert.equal(await pasteInput.isEditable(), true, "Paste invite input must remain editable on camera denial");
     },
     "T2-F03-05": async (c) => {
       const [alice, bob] = await Promise.all([c.spawnPeer("alice"), c.spawnPeer("bob")]);
@@ -321,12 +338,56 @@ function makePart1Tests() {
     "T1-F04-01": async (c) => {
       const alice = await c.spawnPeer("alice");
       await c.unlockNewPeer(alice, PASS);
-      const nav = await locate(alice.page, "nav-rail", c.mode);
+      const nav = (await locate(alice.page, "nav-rail", c.mode)).first();
       await nav.waitFor({ state: "visible" });
-      for (const tab of [/chats/i, /send|files/i, /device|settings|calls/i]) {
-        const btn = alice.page.getByRole("button", { name: tab }).first();
-        if (await btn.isVisible().catch(() => false)) await btn.click();
+
+      // 1. Calls
+      const callsBtn = (await locate(alice.page, "nav-calls", c.mode)).first();
+      await callsBtn.waitFor({ state: "visible" });
+      await callsBtn.click();
+      await (await locate(alice.page, "calls-view", c.mode)).first().waitFor({ state: "visible" });
+
+      // 2. Files / Shared Media
+      if (c.mode === "full") {
+        const filesBtn = nav.getByRole("button", { name: /files/i }).first();
+        await filesBtn.waitFor({ state: "visible" });
+        await filesBtn.click();
+        const sharedOrTools = alice.page.locator('[data-testid="shared-media-view"], [data-testid="tools-view"]').first();
+        await sharedOrTools.waitFor({ state: "visible" });
+      } else {
+        const filesBtn = alice.page.locator("#chat-quick-files").first();
+        await filesBtn.waitFor({ state: "visible" });
+        await filesBtn.click();
+        await alice.page.locator("#chat-library").waitFor({ state: "visible" });
+        await alice.page.keyboard.press("Escape");
       }
+
+      // 3. Settings
+      if (c.mode === "full") {
+        const settingsBtn = nav.getByRole("button", { name: /settings/i }).first();
+        await settingsBtn.waitFor({ state: "visible" });
+        await settingsBtn.click();
+        await (await locate(alice.page, "settings-view", c.mode)).first().waitFor({ state: "visible" });
+      } else {
+        await alice.page.locator("#chat-settings").first().click();
+        await alice.page.locator("#chat-preferences").waitFor({ state: "visible" });
+        await alice.page.keyboard.press("Escape");
+      }
+
+      // 4. Chats
+      const chatsBtn = nav.getByRole("button", { name: /^chats$/i }).first();
+      await chatsBtn.waitFor({ state: "visible" });
+      await chatsBtn.click();
+      await (await locate(alice.page, "chat-list", c.mode)).first().waitFor({ state: "visible" });
+
+      // 5. Lock
+      const lockBtn =
+        c.mode === "full"
+          ? nav.getByRole("button", { name: /lock/i }).first()
+          : alice.page.locator("#chat-rail-lock").first();
+      await lockBtn.waitFor({ state: "visible" });
+      await lockBtn.click();
+      await (await locate(alice.page, "passphrase-input", c.mode)).first().waitFor({ state: "visible" });
     },
     "T1-F04-02": async (c) => {
       const { alice } = await setupUnlockedPair(c);
@@ -432,7 +493,7 @@ function makePart1Tests() {
     "T1-F05-04": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
       for (let i = 1; i <= 35; i++) {
-        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: `m-${i}`, text: `Scroll item ${i}`, reply_to: null });
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`m-${i}`), text: `Scroll item ${i}`, reply_to: null });
       }
       await c.openChatByLabel(alice, "Bob");
       await c.waitMessageText(alice, "Scroll item 35");
@@ -449,7 +510,7 @@ function makePart1Tests() {
     "T1-F05-05": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
       for (let i = 1; i <= 65; i++) {
-        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: `pg-${i}`, text: `Paginated msg ${i}`, reply_to: null });
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`pg-${i}`), text: `Paginated msg ${i}`, reply_to: null });
       }
       await c.openChatByLabel(alice, "Bob");
       await c.waitMessageText(alice, "Paginated msg 65");
@@ -475,7 +536,7 @@ function makePart1Tests() {
       await c.sendMessageUI(bob, "B1");
       await c.waitMessageText(alice, "B1");
       const grp = await auditMessageGrouping(alice.page);
-      assert.ok(grp.gap34 >= 10, `Expected turn gap >= 10px, got ${JSON.stringify(grp)}`);
+      assert.ok(grp.ok, `Expected turn separation and side consistency, got ${JSON.stringify(grp)}`);
     },
     "T2-F05-03": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
@@ -498,7 +559,7 @@ function makePart1Tests() {
         action: "manage_group",
         group: g.group,
         revision: det.revision,
-        change: { type: "remove_member", member: bobId },
+        change: { type: "remove", member: bobId },
       });
       await bob.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       await bob.page.locator('[data-testid="chat-row"], #chat-contacts > button').filter({ hasText: "KickGroup" }).first().click();
@@ -507,7 +568,7 @@ function makePart1Tests() {
     "T2-F05-05": async (c) => {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       for (let i = 1; i <= 35; i++) {
-        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: `sc-${i}`, text: `Line ${i}`, reply_to: null });
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`sc-${i}`), text: `Line ${i}`, reply_to: null });
       }
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
@@ -533,13 +594,13 @@ function makePart1Tests() {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "edit-1", text: "Original text", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("edit-1"), text: "Original text", reply_to: null });
       await c.waitMessageText(bob, "Original text");
       const aliceId = (await c.apiCall(alice, "/api/chat", { action: "snapshot" })).data.device_id;
       await c.apiCall(alice, "/api/chat", {
         action: "mutate_message",
         target: bobId,
-        message: { author: aliceId, id: "edit-1" },
+        message: { author: aliceId, id: hexId("edit-1") },
         change: { type: "edit", text: "Edited text" },
       });
       await c.waitMessageText(bob, "Edited text");
@@ -549,13 +610,13 @@ function makePart1Tests() {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "del-1", text: "Delete me everywhere", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("del-1"), text: "Delete me everywhere", reply_to: null });
       await c.waitMessageText(bob, "Delete me everywhere");
       const aliceId = (await c.apiCall(alice, "/api/chat", { action: "snapshot" })).data.device_id;
       await c.apiCall(alice, "/api/chat", {
         action: "mutate_message",
         target: bobId,
-        message: { author: aliceId, id: "del-1" },
+        message: { author: aliceId, id: hexId("del-1") },
         change: { type: "delete" },
       });
       await c.waitMessageText(bob, "Message deleted");
@@ -564,10 +625,10 @@ function makePart1Tests() {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "loc-1", text: "Delete only on Alice", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("loc-1"), text: "Delete only on Alice", reply_to: null });
       await c.waitMessageText(bob, "Delete only on Alice");
       const aliceId = (await c.apiCall(alice, "/api/chat", { action: "snapshot" })).data.device_id;
-      await c.apiCall(alice, "/api/chat", { action: "delete_local_message", target: bobId, id: "loc-1", author: aliceId });
+      await c.apiCall(alice, "/api/chat", { action: "delete_local_message", target: bobId, id: hexId("loc-1"), author: aliceId });
       await alice.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       await bob.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       assert.equal(await (await locate(alice.page, "message-stream", c.mode)).getByText("Delete only on Alice").count(), 0);
@@ -593,34 +654,34 @@ function makePart1Tests() {
     "T2-F06-02": async (c) => {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       const exact4096 = "x".repeat(4096);
-      const okRes = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "b4096", text: exact4096, reply_to: null });
+      const okRes = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("b4096"), text: exact4096, reply_to: null });
       assert.equal(okRes.status, 200);
       await c.openChatByLabel(bob, "Alice");
       await c.waitMessageText(bob, exact4096.slice(0, 64));
-      const tooBig = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "b4097", text: "y".repeat(4097), reply_to: null });
+      const tooBig = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("b4097"), text: "y".repeat(4097), reply_to: null });
       assert.equal(tooBig.status, 400);
     },
     "T2-F06-03": async (c) => {
       const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "own-1", text: "Alice owns this", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("own-1"), text: "Alice owns this", reply_to: null });
       await c.openChatByLabel(bob, "Alice");
       await c.waitMessageText(bob, "Alice owns this");
       const hijackedEdit = await c.apiCall(bob, "/api/chat", {
         action: "mutate_message",
         target: aliceId,
-        message: { author: aliceId, id: "own-1" },
+        message: { author: aliceId, id: hexId("own-1") },
         change: { type: "edit", text: "Hijacked" },
       });
       assert.equal(hijackedEdit.status, 400);
     },
     "T2-F06-04": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "d-e-1", text: "Temp", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "d-e-1" }, change: { type: "delete" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("d-e-1"), text: "Temp", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("d-e-1") }, change: { type: "delete" } });
       const editDeleted = await c.apiCall(alice, "/api/chat", {
         action: "mutate_message",
         target: bobId,
-        message: { author: aliceId, id: "d-e-1" },
+        message: { author: aliceId, id: hexId("d-e-1") },
         change: { type: "edit", text: "Too late" },
       });
       assert.equal(editDeleted.status, 400);
@@ -629,9 +690,9 @@ function makePart1Tests() {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       await c.apiCall(bob, "/api/chat/lock", {});
       await c.openChatByLabel(alice, "Bob");
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "q-cancel", text: "Cancel queued", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "q-keep", text: "Deliver queued", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "cancel_message", target: bobId, id: "q-cancel" });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("q-cancel"), text: "Cancel queued", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("q-keep"), text: "Deliver queued", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "cancel_message", target: bobId, id: hexId("q-cancel") });
       await c.restartPeer(alice);
       await c.unlockExistingPeer(alice, PASS);
       await c.restartPeer(bob);
@@ -655,23 +716,41 @@ function makePart1Tests() {
     },
     "T1-F07-02": async (c) => {
       const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "orig-r", text: "Root quote text", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "rep-r", text: "Quoted response", reply_to: { author: aliceId, id: "orig-r" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("orig-r"), text: "Root quote text", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("rep-r"), text: "Quoted response", reply_to: { author: aliceId, id: hexId("orig-r") } });
       await c.openChatByLabel(bob, "Alice");
       await c.waitMessageText(bob, "Quoted response");
       await (await locate(bob.page, "reply-quote", c.mode)).getByText("Root quote text").first().waitFor({ state: "visible" });
     },
     "T1-F07-03": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "jump-orig", text: "Anchor message", reply_to: null });
-      for (let i = 0; i < 20; i++) {
-        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: `pad-${i}`, text: `Pad ${i}`, reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("jump-orig"), text: "Anchor message", reply_to: null });
+      for (let i = 0; i < 30; i++) {
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`pad-${i}`), text: `Pad ${i}`, reply_to: null });
       }
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "jump-rep", text: "Jump from here", reply_to: { author: aliceId, id: "jump-orig" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("jump-rep"), text: "Jump from here", reply_to: { author: aliceId, id: hexId("jump-orig") } });
       await c.openChatByLabel(alice, "Bob");
       await c.waitMessageText(alice, "Jump from here");
+      const pre = await alice.page.evaluate(() => {
+        const st = document.querySelector('[data-testid="message-stream"], #chat-log');
+        const items = [...document.querySelectorAll('[data-testid="message-item"], #chat-log .msg')];
+        const anchor = items.find((el) => el.textContent.includes("Anchor message") && !el.textContent.includes("Jump from here"));
+        if (!st || !anchor) return null;
+        const sr = st.getBoundingClientRect();
+        const ar = anchor.getBoundingClientRect();
+        return { scrollTop: st.scrollTop, anchorBottom: ar.bottom, streamTop: sr.top };
+      });
+      assert.ok(pre && pre.anchorBottom <= pre.streamTop + 4, `Expected Anchor message initially scrolled above viewport: ${JSON.stringify(pre)}`);
       await (await locate(alice.page, "reply-quote", c.mode)).first().click();
-      await c.waitMessageText(alice, "Anchor message");
+      await alice.page.waitForFunction((prevTop) => {
+        const st = document.querySelector('[data-testid="message-stream"], #chat-log');
+        const items = [...document.querySelectorAll('[data-testid="message-item"], #chat-log .msg')];
+        const anchor = items.find((el) => el.textContent.includes("Anchor message") && !el.textContent.includes("Jump from here"));
+        if (!st || !anchor) return false;
+        const sr = st.getBoundingClientRect();
+        const ar = anchor.getBoundingClientRect();
+        return st.scrollTop < prevTop && ar.bottom > sr.top + 4 && ar.top < sr.bottom - 4;
+      }, pre.scrollTop);
     },
     "T1-F07-04": async (c) => {
       const [alice, bob] = await Promise.all([
@@ -691,20 +770,41 @@ function makePart1Tests() {
     },
     "T1-F07-05": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "ms-1", text: "Multi 1", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "ms-2", text: "Multi 2", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("ms-1"), text: "Multi 1", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("ms-2"), text: "Multi 2", reply_to: null });
       await c.openChatByLabel(alice, "Bob");
+      await c.waitMessageText(alice, "Multi 1");
       await c.waitMessageText(alice, "Multi 2");
-      const selectTrigger = alice.page.locator('[data-testid="multi-select-bar"], [data-testid="message-select-toggle"], #chat-message-select');
-      if (await selectTrigger.count()) {
-        await selectTrigger.first().click();
+      const m1 = (await locate(alice.page, "message-item", c.mode)).filter({ hasText: "Multi 1" }).first();
+      const m2 = (await locate(alice.page, "message-item", c.mode)).filter({ hasText: "Multi 2" }).first();
+      const bar = (await locate(alice.page, "multi-select-bar", c.mode)).first();
+      const selectToggle = await locate(alice.page, "message-select-toggle", c.mode);
+      if ((await selectToggle.count()) > 0 && (await selectToggle.first().isVisible())) {
+        await selectToggle.first().click();
       } else {
-        // Test multi-selection support via selection mode / API fallback check
-        const optBtn = alice.page.locator('#chat-log .msg .msg-more, [data-testid="message-actions"]').first();
+        const optBtn = (await locate(alice.page, "message-actions", c.mode)).first();
+        await optBtn.waitFor({ state: "visible" });
         await optBtn.click();
-        const batchBtn = alice.page.getByRole("button", { name: /select/i });
-        assert.ok((await batchBtn.count()) > 0, "Multi-message selection bar/action missing in UI (R2)");
+        await alice.page.getByRole("button", { name: /^select/i }).first().click();
       }
+      await bar.waitFor({ state: "visible" });
+      const barInitial = (await bar.textContent()) || "";
+      if (!/\b1\b/.test(barInitial)) await m1.click();
+      await m2.click();
+      await bar.getByText(/\b2\b/).first().waitFor({ state: "visible" });
+      await bar.getByRole("button", { name: /delete/i }).first().click();
+      const confirmBtn = alice.page.getByRole("button", { name: /^confirm$|^delete/i });
+      if ((await confirmBtn.count()) > 0 && (await confirmBtn.first().isVisible())) {
+        await confirmBtn.first().click();
+      }
+      const stream = await locate(alice.page, "message-stream", c.mode);
+      await alice.page.waitForFunction(() => {
+        const s = document.querySelector('[data-testid="message-stream"], #chat-log');
+        return s && !s.textContent.includes("Multi 1") && !s.textContent.includes("Multi 2");
+      });
+      assert.equal(await stream.getByText("Multi 1").count(), 0);
+      assert.equal(await stream.getByText("Multi 2").count(), 0);
+      await bar.waitFor({ state: "hidden" });
     },
     "T2-F07-01": async (c) => {
       const { alice } = await setupUnlockedPair(c);
@@ -719,16 +819,16 @@ function makePart1Tests() {
     },
     "T2-F07-02": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "del-orig", text: "Will vanish", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "del-rep", text: "Reply to deleted", reply_to: { author: aliceId, id: "del-orig" } });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "del-orig" }, change: { type: "delete" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("del-orig"), text: "Will vanish", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("del-rep"), text: "Reply to deleted", reply_to: { author: aliceId, id: hexId("del-orig") } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("del-orig") }, change: { type: "delete" } });
       await c.openChatByLabel(alice, "Bob");
       await c.waitMessageText(alice, "Reply to deleted");
     },
     "T2-F07-03": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: aliceId, id: "self-m", text: "Private self note", reply_to: null });
-      const cross = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "x-rep", text: "Cross chat quote", reply_to: { author: aliceId, id: "self-m" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: aliceId, id: hexId("self-m"), text: "Private self note", reply_to: null });
+      const cross = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("x-rep"), text: "Cross chat quote", reply_to: { author: aliceId, id: hexId("self-m") } });
       assert.equal(cross.status, 400);
     },
     "T2-F07-04": async (c) => {
@@ -741,19 +841,19 @@ function makePart1Tests() {
       const { bobId: devId } = await c.pairPeers(alice, dev, "Alice", "Dev");
 
       const g = (await c.apiCall(alice, "/api/chat", { action: "create_group", label: "NewcomerGrp", members: [bobId, caraId] })).data;
-      await c.apiCall(alice, "/api/chat", { action: "send_group", group: g.group, id: "pre-1", text: "Pre-join secret", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send_group", group: g.group, id: hexId("pre-1"), text: "Pre-join secret", reply_to: null });
       const det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: g.group })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: g.group, revision: det.revision, change: { type: "add_member", member: devId } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: g.group, revision: det.revision, change: { type: "add", member: devId } });
       const aliceId = (await c.apiCall(alice, "/api/chat", { action: "snapshot" })).data.device_id;
-      await c.apiCall(alice, "/api/chat", { action: "send_group", group: g.group, id: "post-rep", text: "Post-join ref", reply_to: { author: aliceId, id: "pre-1" } });
+      await c.apiCall(alice, "/api/chat", { action: "send_group", group: g.group, id: hexId("post-rep"), text: "Post-join ref", reply_to: { author: aliceId, id: hexId("pre-1") } });
       await c.openChatByLabel(dev, "NewcomerGrp");
       await c.waitMessageText(dev, "Post-join ref");
     },
     "T2-F07-05": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c, { aViewport: { width: 320, height: 760 } });
       const longText = "LongQuotedBody ".repeat(25);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "lq-1", text: longText, reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "lq-2", text: "Short reply", reply_to: { author: aliceId, id: "lq-1" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("lq-1"), text: longText, reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("lq-2"), text: "Short reply", reply_to: { author: aliceId, id: hexId("lq-1") } });
       await c.openChatByLabel(alice, "Bob");
       await c.waitMessageText(alice, "Short reply");
       assert.ok((await auditViewportOverflow(alice.page)).ok);
@@ -810,25 +910,25 @@ function makePart1Tests() {
       const { bobId } = await c.pairPeers(alice, bob, "Alice", "Bob");
       const { bobId: caraId } = await c.pairPeers(alice, cara, "Alice", "Cara");
       const g = (await c.apiCall(alice, "/api/chat", { action: "create_group", label: "ReactGroup", members: [bobId, caraId] })).data;
-      await c.apiCall(alice, "/api/chat", { action: "send_group", group: g.group, id: "gr-1", text: "Group react msg", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send_group", group: g.group, id: hexId("gr-1"), text: "Group react msg", reply_to: null });
       await c.openChatByLabel(bob, "ReactGroup");
       await c.waitMessageText(bob, "Group react msg");
       const aliceId = (await c.apiCall(alice, "/api/chat", { action: "snapshot" })).data.device_id;
-      await c.apiCall(bob, "/api/chat", { action: "mutate_message", target: g.group, message: { author: aliceId, id: "gr-1" }, change: { type: "react", emoji: "😮" } });
+      await c.apiCall(bob, "/api/chat", { action: "mutate_message", target: g.group, message: { author: aliceId, id: hexId("gr-1") }, change: { type: "react", emoji: "😮" } });
       await c.openChatByLabel(alice, "ReactGroup");
       await (await locate(alice.page, "message-reactions", c.mode)).getByText("😮").first().waitFor({ state: "visible" });
     },
     "T2-F08-01": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "bad-r", text: "Hi", reply_to: null });
-      const res = await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "bad-r" }, change: { type: "react", emoji: "💩" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("bad-r"), text: "Hi", reply_to: null });
+      const res = await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("bad-r") }, change: { type: "react", emoji: "💩" } });
       assert.equal(res.status, 400);
     },
     "T2-F08-02": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "del-r", text: "Gone", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "del-r" }, change: { type: "delete" } });
-      const res = await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "del-r" }, change: { type: "react", emoji: "👍" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("del-r"), text: "Gone", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("del-r") }, change: { type: "delete" } });
+      const res = await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("del-r") }, change: { type: "react", emoji: "👍" } });
       assert.equal(res.status, 400);
     },
     "T2-F08-03": async (c) => {
@@ -842,18 +942,18 @@ function makePart1Tests() {
     },
     "T2-F08-04": async (c) => {
       const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "multi-r", text: "Both react", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("multi-r"), text: "Both react", reply_to: null });
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
       await c.waitMessageText(bob, "Both react");
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "multi-r" }, change: { type: "react", emoji: "👍" } });
-      await c.apiCall(bob, "/api/chat", { action: "mutate_message", target: aliceId, message: { author: aliceId, id: "multi-r" }, change: { type: "react", emoji: "👍" } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("multi-r") }, change: { type: "react", emoji: "👍" } });
+      await c.apiCall(bob, "/api/chat", { action: "mutate_message", target: aliceId, message: { author: aliceId, id: hexId("multi-r") }, change: { type: "react", emoji: "👍" } });
       await (await locate(alice.page, "message-reactions", c.mode)).getByText(/👍.*2|2/).first().waitFor({ state: "visible" });
     },
     "T2-F08-05": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "pers-r", text: "Persist react", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "pers-r" }, change: { type: "react", emoji: "😢" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("pers-r"), text: "Persist react", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("pers-r") }, change: { type: "react", emoji: "😢" } });
       await c.apiCall(alice, "/api/chat/lock", {});
       await alice.page.reload({ waitUntil: "domcontentloaded" });
       await c.unlockExistingPeer(alice, PASS);

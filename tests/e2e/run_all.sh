@@ -10,6 +10,7 @@ TIER="all"
 PLATFORM="all"
 PROFILE="debug"
 OUT_DIR=""
+WITH_CARGO_TEST=""
 
 usage() {
   cat <<'EOF'
@@ -18,6 +19,8 @@ Usage: bash tests/e2e/run_all.sh [options]
   --tier <1|2|3|4|all>              Tier filter (default: all)
   --platform <desktop|cli|android|all>  Platform filter (default: all)
   --profile <debug|release>         Cargo binary profile (default: debug)
+  --with-cargo-test                 Run `cargo test --locked` alongside CLI suite
+  --no-cargo-test                   Skip `cargo test --locked` even in full/all mode
   --out-dir <dir>                   Report output directory (default: target/e2e-reports/<timestamp>)
 EOF
 }
@@ -28,6 +31,8 @@ while [[ $# -gt 0 ]]; do
     --tier) TIER="${2:?}"; shift 2 ;;
     --platform) PLATFORM="${2:?}"; shift 2 ;;
     --profile) PROFILE="${2:?}"; shift 2 ;;
+    --with-cargo-test) WITH_CARGO_TEST="1"; shift ;;
+    --no-cargo-test) WITH_CARGO_TEST="0"; shift ;;
     --out-dir) OUT_DIR="${2:?}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -38,6 +43,14 @@ case "${MODE}" in dry-run|baseline|full) ;; *) echo "Invalid --mode: ${MODE}" >&
 case "${TIER}" in 1|2|3|4|all) ;; *) echo "Invalid --tier: ${TIER}" >&2; exit 2 ;; esac
 case "${PLATFORM}" in desktop|cli|android|all) ;; *) echo "Invalid --platform: ${PLATFORM}" >&2; exit 2 ;; esac
 case "${PROFILE}" in debug|release) ;; *) echo "Invalid --profile: ${PROFILE}" >&2; exit 2 ;; esac
+
+if [[ -z "${WITH_CARGO_TEST}" ]]; then
+  if [[ "${MODE}" == "full" && "${TIER}" == "all" && ( "${PLATFORM}" == "cli" || "${PLATFORM}" == "all" ) ]]; then
+    WITH_CARGO_TEST="1"
+  else
+    WITH_CARGO_TEST="0"
+  fi
+fi
 
 if [[ -z "${OUT_DIR}" ]]; then
   TS="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -113,24 +126,55 @@ if [[ "${PLATFORM}" == "desktop" || "${PLATFORM}" == "all" ]]; then
 fi
 
 if [[ "${PLATFORM}" == "cli" || "${PLATFORM}" == "all" ]]; then
-  run_step "cli_transfer_tiers.py" python3 "${SCRIPT_DIR}/cli_transfer_tiers.py" \
-    --mode "${MODE}" \
-    --tier "${TIER}" \
-    --profile "${PROFILE}" \
+  CLI_ARGS=(
+    --mode "${MODE}"
+    --tier "${TIER}"
+    --profile "${PROFILE}"
     --report "${CLI_REPORT}"
+  )
+  if [[ "${WITH_CARGO_TEST}" == "1" && "${MODE}" != "dry-run" ]]; then
+    CLI_ARGS+=(--with-cargo-test)
+  fi
+  run_step "cli_transfer_tiers.py" python3 "${SCRIPT_DIR}/cli_transfer_tiers.py" "${CLI_ARGS[@]}"
 fi
 
 if [[ "${PLATFORM}" == "android" || "${PLATFORM}" == "all" ]]; then
-  ANDROID_MODE="${MODE}"
   if [[ "${MODE}" == "baseline" ]]; then
-    ANDROID_MODE="dry-run"
+    SKIPPED_COUNT="$(python3 - "${MATRIX}" "${TIER}" "${ANDROID_REPORT}" <<'PY'
+import json, sys
+from pathlib import Path
+
+matrix = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+tier = sys.argv[2]
+report_path = Path(sys.argv[3])
+selected = [
+    t for t in matrix["tests"]
+    if t.get("runner") == "android_device_e2e.py" and (tier == "all" or str(t["tier"]) == tier)
+]
+report = {
+    "runner": "android_device_e2e.py",
+    "mode": "baseline",
+    "status": "skipped",
+    "selected_count": len(selected),
+    "passed": 0,
+    "failed": 0,
+    "skipped": len(selected),
+    "reason": "Android execution skipped in baseline mode (pre-M2/M3 prototype lacks szw_* hooks and dev.syzweft.e2etest)",
+    "results": [{"id": t["id"], "tier": t["tier"], "feature": t["feature"], "status": "skipped"} for t in selected],
+}
+report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+print(len(selected))
+PY
+)"
+    echo "[run_all] Skipping Android execution in baseline mode (recorded skipped=${SKIPPED_COUNT}, passed=0)"
+  else
+    run_step "android_device_e2e.py" python3 "${SCRIPT_DIR}/android_device_e2e.py" \
+      --mode "${MODE}" \
+      --tier "${TIER}" \
+      --artifacts "${OUT_DIR}/screenshots/android" \
+      --desktop-bin "${REPO_ROOT}/target/${PROFILE}/syzweft-desktop" \
+      --report "${ANDROID_REPORT}"
   fi
-  run_step "android_device_e2e.py" python3 "${SCRIPT_DIR}/android_device_e2e.py" \
-    --mode "${ANDROID_MODE}" \
-    --tier "${TIER}" \
-    --artifacts "${OUT_DIR}/screenshots/android" \
-    --desktop-bin "${REPO_ROOT}/target/${PROFILE}/syzweft-desktop" \
-    --report "${ANDROID_REPORT}"
 fi
 
 python3 - "${OUT_DIR}" "${MODE}" "${TIER}" "${PLATFORM}" "${PROFILE}" "${MATRIX}" <<'PY'
@@ -144,7 +188,9 @@ matrix = json.loads(Path(sys.argv[6]).read_text(encoding="utf-8"))
 suites = {}
 total_passed = 0
 total_failed = 0
+total_skipped = 0
 total_selected = 0
+cargo_test = None
 
 for name, fname in [
     ("desktop", "desktop_report.json"),
@@ -154,15 +200,22 @@ for name, fname in [
     p = out_dir / fname
     if p.is_file():
         data = json.loads(p.read_text(encoding="utf-8"))
+        skipped = data.get("skipped", 0)
+        status = data.get("status") or ("failed" if data.get("failed", 0) > 0 else "passed")
         suites[name] = {
             "runner": data.get("runner"),
+            "status": status,
             "selected_count": data.get("selected_count", 0),
             "passed": data.get("passed", 0),
             "failed": data.get("failed", 0),
+            "skipped": skipped,
         }
+        if name == "cli" and data.get("cargo_test") is not None:
+            cargo_test = data["cargo_test"]
         total_selected += data.get("selected_count", 0)
         total_passed += data.get("passed", 0)
         total_failed += data.get("failed", 0)
+        total_skipped += skipped
 
 summary = {
     "mode": mode,
@@ -173,6 +226,8 @@ summary = {
     "selected_total": total_selected,
     "passed": total_passed,
     "failed": total_failed,
+    "skipped": total_skipped,
+    "cargo_test": cargo_test,
     "suites": suites,
 }
 (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -185,14 +240,18 @@ md = [
     f"- **Platform**: `{platform}`",
     f"- **Profile**: `{profile}`",
     f"- **Matrix Total**: `{len(matrix['tests'])}`",
-    f"- **Selected / Passed / Failed**: `{total_selected}` / `{total_passed}` / `{total_failed}`",
+    f"- **Selected / Passed / Failed / Skipped**: `{total_selected}` / `{total_passed}` / `{total_failed}` / `{total_skipped}`",
+]
+if cargo_test is not None:
+    md.append(f"- **Cargo Test**: `rc={cargo_test.get('returncode')}` ({cargo_test.get('duration_s')}s)")
+md.extend([
     "",
     "## Suite Breakdown",
-    "| Suite | Runner | Selected | Passed | Failed |",
-    "|---|---|---:|---:|---:|",
-]
+    "| Suite | Runner | Status | Selected | Passed | Failed | Skipped |",
+    "|---|---|---|---:|---:|---:|---:|",
+])
 for k, v in suites.items():
-    md.append(f"| {k} | `{v['runner']}` | {v['selected_count']} | {v['passed']} | {v['failed']} |")
+    md.append(f"| {k} | `{v['runner']}` | {v['status']} | {v['selected_count']} | {v['passed']} | {v['failed']} | {v['skipped']} |")
 (out_dir / "summary.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 print(f"[run_all] Reports written to {out_dir}/summary.json and summary.md")
 PY

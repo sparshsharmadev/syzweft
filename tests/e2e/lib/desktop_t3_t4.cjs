@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
-const { locate } = require("./desktop_helpers.cjs");
+const { locate, hexId } = require("./desktop_helpers.cjs");
 const {
   auditAestheticR1,
   auditViewportOverflow,
@@ -61,7 +61,7 @@ function makeTier3And4Tests() {
     "T3-05": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
       for (let i = 1; i <= 30; i++) {
-        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: `s-${i}`, text: `Msg ${i}`, reply_to: null });
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`s-${i}`), text: `Msg ${i}`, reply_to: null });
       }
       await c.openChatByLabel(alice, "Bob");
       await c.waitMessageText(alice, "Msg 30");
@@ -79,50 +79,104 @@ function makeTier3And4Tests() {
     },
     "T3-06": async (c) => {
       const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "e-orig", text: "Pre-edit quote", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "e-rep", text: "Reply to edited", reply_to: { author: aliceId, id: "e-orig" } });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "e-orig" }, change: { type: "edit", text: "Post-edit quote" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("e-orig"), text: "Pre-edit quote", reply_to: null });
+      for (let i = 0; i < 30; i++) {
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`e-pad-${i}`), text: `Edit pad ${i}`, reply_to: null });
+      }
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("e-rep"), text: "Reply to edited", reply_to: { author: aliceId, id: hexId("e-orig") } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("e-orig") }, change: { type: "edit", text: "Post-edit quote" } });
       await c.openChatByLabel(bob, "Alice");
-      await c.waitMessageText(bob, "Post-edit quote");
-      await (await locate(bob.page, "reply-quote", c.mode)).first().click();
+      await c.waitMessageText(bob, "Reply to edited");
+      const replyItem = (await locate(bob.page, "message-item", c.mode)).filter({ hasText: "Reply to edited" }).first();
+      await replyItem.locator('[data-testid="reply-quote"], .reply-quote').getByText("Post-edit quote").first().waitFor({ state: "visible" });
+      const pre = await bob.page.evaluate(() => {
+        const st = document.querySelector('[data-testid="message-stream"], #chat-log');
+        const items = [...document.querySelectorAll('[data-testid="message-item"], #chat-log .msg')];
+        const orig = items.find((el) => el.textContent.includes("Post-edit quote") && !el.textContent.includes("Reply to edited"));
+        if (!st || !orig) return null;
+        const sr = st.getBoundingClientRect();
+        const or = orig.getBoundingClientRect();
+        return { scrollTop: st.scrollTop, origBottom: or.bottom, streamTop: sr.top };
+      });
+      assert.ok(pre && pre.origBottom <= pre.streamTop + 4, `Expected edited original scrolled above viewport: ${JSON.stringify(pre)}`);
+      await replyItem.locator('[data-testid="reply-quote"], .reply-quote').first().click();
+      await bob.page.waitForFunction((prevTop) => {
+        const st = document.querySelector('[data-testid="message-stream"], #chat-log');
+        const items = [...document.querySelectorAll('[data-testid="message-item"], #chat-log .msg')];
+        const orig = items.find((el) => el.textContent.includes("Post-edit quote") && !el.textContent.includes("Reply to edited"));
+        if (!st || !orig) return false;
+        const sr = st.getBoundingClientRect();
+        const or = orig.getBoundingClientRect();
+        return st.scrollTop < prevTop && or.bottom > sr.top + 4 && or.top < sr.bottom - 4;
+      }, pre.scrollTop);
     },
     "T3-07": async (c) => {
       const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "re-1", text: "Initial", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "re-1" }, change: { type: "react", emoji: "❤️" } });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "re-1" }, change: { type: "edit", text: "Edited after react" } });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("re-1"), text: "Initial", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("re-1") }, change: { type: "react", emoji: "❤️" } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("re-1") }, change: { type: "edit", text: "Edited after react" } });
       await c.openChatByLabel(bob, "Alice");
       await c.waitMessageText(bob, "Edited after react");
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "re-1" }, change: { type: "delete" } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("re-1") }, change: { type: "delete" } });
       await c.waitMessageText(bob, "Message deleted");
     },
     "T3-08": async (c) => {
       const { alice, aliceId, bobId } = await setupUnlockedPair(c);
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "b1", text: "Batch 1", reply_to: null });
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "b2", text: "Batch 2", reply_to: { author: aliceId, id: "b1" } });
-      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: "b1" }, change: { type: "react", emoji: "👍" } });
-      await c.apiCall(alice, "/api/chat", { action: "delete_local_message", target: bobId, id: "b1", author: aliceId });
-      await c.apiCall(alice, "/api/chat", { action: "delete_local_message", target: bobId, id: "b2", author: aliceId });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("b1"), text: "Batch 1", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("b2"), text: "Batch 2", reply_to: { author: aliceId, id: hexId("b1") } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("b1") }, change: { type: "react", emoji: "👍" } });
+      await c.apiCall(alice, "/api/chat", { action: "mutate_message", target: bobId, message: { author: aliceId, id: hexId("b2") }, change: { type: "react", emoji: "❤️" } });
       await c.openChatByLabel(alice, "Bob");
+      await c.waitMessageText(alice, "Batch 1");
+      await c.waitMessageText(alice, "Batch 2");
+      await (await locate(alice.page, "message-reactions", c.mode)).getByText("👍").first().waitFor({ state: "visible" });
+      await (await locate(alice.page, "message-reactions", c.mode)).getByText("❤️").first().waitFor({ state: "visible" });
+
+      const m1 = (await locate(alice.page, "message-item", c.mode)).filter({ hasText: "Batch 1" }).first();
+      const m2 = (await locate(alice.page, "message-item", c.mode)).filter({ hasText: "Batch 2" }).first();
+      const bar = (await locate(alice.page, "multi-select-bar", c.mode)).first();
+      const selectToggle = await locate(alice.page, "message-select-toggle", c.mode);
+      if ((await selectToggle.count()) > 0 && (await selectToggle.first().isVisible())) {
+        await selectToggle.first().click();
+      } else {
+        const optBtn = (await locate(alice.page, "message-actions", c.mode)).first();
+        await optBtn.waitFor({ state: "visible" });
+        await optBtn.click();
+        await alice.page.getByRole("button", { name: /^select/i }).first().click();
+      }
+      await bar.waitFor({ state: "visible" });
+      if (!/\b1\b/.test((await bar.textContent()) || "")) await m1.click();
+      await m2.click();
+      await bar.getByText(/\b2\b/).first().waitFor({ state: "visible" });
+      await bar.getByRole("button", { name: /delete/i }).first().click();
+      const confirmBtn = alice.page.getByRole("button", { name: /^confirm$|^delete/i });
+      if ((await confirmBtn.count()) > 0 && (await confirmBtn.first().isVisible())) {
+        await confirmBtn.first().click();
+      }
+      await alice.page.waitForFunction(() => document.querySelectorAll('[data-testid="message-item"], #chat-log .msg').length === 0);
       assert.equal(await (await locate(alice.page, "message-item", c.mode)).count(), 0);
+      const conv = (await c.apiCall(alice, "/api/chat", { action: "conversation", peer: bobId })).data;
+      assert.equal(conv.messages.length, 0);
     },
     "T3-09": async (c) => {
       const { alice, bob } = await setupUnlockedPair(c);
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      const input = await locate(alice.page, "composer-input", c.mode);
+      const input = (await locate(alice.page, "composer-input", c.mode)).first();
       await input.fill("Draft kept across voice cancel");
-      // Cancel recording
-      await c.apiCall(alice, "/api/chat", { action: "snapshot" });
-      await alice.page.locator("#chat-voice-note, [data-testid='composer-mic']").first().click().catch(async () => {
-        await input.fill("");
-        await (await locate(alice.page, "composer-mic", c.mode)).click();
-      });
-      await alice.page.locator(".recording, [data-testid='voice-recorder']").getByRole("button", { name: /cancel/i }).click();
+      await alice.page.locator('[data-testid="chat-row"][data-self="true"], #chat-contacts .self-row').first().click();
+      await input.waitFor({ state: "visible" });
+      assert.equal(await input.inputValue(), "");
+      await (await locate(alice.page, "composer-mic", c.mode)).first().click();
+      const rec = (await locate(alice.page, "voice-recorder", c.mode)).first();
+      await rec.waitFor({ state: "visible" });
+      await rec.getByRole("button", { name: /cancel/i }).click();
+      await c.openChatByLabel(alice, "Bob");
+      assert.equal(await input.inputValue(), "Draft kept across voice cancel");
       await input.fill("");
-      await (await locate(alice.page, "composer-mic", c.mode)).click();
+      await (await locate(alice.page, "composer-mic", c.mode)).first().click();
       await alice.page.locator(".recording time, [data-testid='voice-recorder'] time").getByText("0:01").waitFor({ state: "visible" });
-      await alice.page.locator(".recording, [data-testid='voice-recorder']").getByRole("button", { name: /send/i }).click();
+      await (await locate(alice.page, "voice-recorder", c.mode)).first().getByRole("button", { name: /send/i }).click();
       await (await locate(bob.page, "voice-player", c.mode)).first().waitFor({ state: "visible" });
     },
     "T3-10": async (c) => {
@@ -168,7 +222,7 @@ function makeTier3And4Tests() {
       const dst = path.join(c.root, "bob-catchup.txt");
       writeFileSync(src, "Offline attachment payload");
       await c.apiCall(bob, "/api/chat/lock", {});
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "q-txt", text: "Offline queued msg", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("q-txt"), text: "Offline queued msg", reply_to: null });
       const att = await c.apiCall(alice, "/api/chat", { action: "attach_file", peer: bobId, path: src });
       assert.equal(att.status, 200);
       await c.restartPeer(bob);
@@ -224,15 +278,26 @@ function makeTier3And4Tests() {
       assert.equal(await alice.page.locator(".call-card, [data-testid='call-row']").count(), 2);
     },
     "T3-17": async (c) => {
-      const { alice, bob, caraId, groupId } = await setupGroup3Peers(c);
+      const { alice, bob, cara, caraId, groupId } = await setupGroup3Peers(c);
       await c.openChatByLabel(alice, "Core Squad");
       await alice.page.locator("#chat-video-call, [data-testid='video-call-btn']").first().click();
       await bob.page.locator(".media-panel, [data-testid='call-panel']").getByText("Accept").click();
       await alice.page.locator("[data-ui='timer']").getByText("0:01").waitFor({ state: "visible" });
       const det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove_member", member: caraId } });
-      await new Promise((r) => setTimeout(r, 800));
-      await alice.page.locator("[data-ui='close']").click().catch(() => {});
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove", member: caraId } });
+      for (const peer of [alice, bob]) {
+        await peer.page
+          .locator("[data-ui='status']")
+          .getByText(/membership changed|no longer available|ended/i)
+          .waitFor({ state: "visible", timeout: 15000 });
+        assert.equal(await peer.page.locator("[data-ui='mute']").isVisible(), false, `${peer.name} mute must hide on call abort`);
+        assert.equal(await peer.page.locator("[data-ui='camera']").isVisible(), false, `${peer.name} camera must hide on call abort`);
+        const closeBtn = peer.page.locator("[data-ui='close']");
+        assert.match((await closeBtn.textContent()) || "", /close/i);
+        await closeBtn.click();
+      }
+      const caraRoom = await c.apiCall(cara, "/api/chat", { action: "call_room", target: groupId });
+      assert.equal(caraRoom.status, 400, "Removed member must receive 400 on call_room");
     },
     "T3-18": async (c) => {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
@@ -245,14 +310,14 @@ function makeTier3And4Tests() {
     },
     "T3-19": async (c) => {
       const { alice, bob, cara, groupId } = await setupGroup3Peers(c);
-      await c.apiCall(alice, "/api/chat", { action: "send_group", group: groupId, id: "pre-j", text: "Pre-join msg", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send_group", group: groupId, id: hexId("pre-j"), text: "Pre-join msg", reply_to: null });
       const dev = await c.spawnPeer("dev");
       await c.unlockNewPeer(dev, PASS);
       const { bobId: devId } = await c.pairPeers(alice, dev, "Alice", "Dev");
       const det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add_member", member: devId } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add", member: devId } });
       await c.openChatByLabel(dev, "Core Squad");
-      await c.apiCall(alice, "/api/chat", { action: "send_group", group: groupId, id: "post-j", text: "Post-join msg", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send_group", group: groupId, id: hexId("post-j"), text: "Post-join msg", reply_to: null });
       await c.waitMessageText(dev, "Post-join msg");
       assert.equal(await (await locate(dev.page, "message-stream", c.mode)).getByText("Pre-join msg").count(), 0);
     },
@@ -321,7 +386,7 @@ function makeTier3And4Tests() {
       const dst = path.join(c.root, "t402-saved.txt");
       writeFileSync(src, "T4-02 catch-up transfer bytes");
       await c.apiCall(bob, "/api/chat/lock", {});
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "t402-m", text: "Offline T4-02", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("t402-m"), text: "Offline T4-02", reply_to: null });
       const att = await c.apiCall(alice, "/api/chat", { action: "attach_file", peer: bobId, path: src });
       await c.restartPeer(alice);
       await c.unlockExistingPeer(alice, PASS);
@@ -371,14 +436,14 @@ function makeTier3And4Tests() {
       await c.waitMessageText(bob, "Squad launch");
 
       let det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "set_admin", member: bobId, admin: true } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "set_admin", member: bobId, enabled: true } });
       await new Promise((r) => setTimeout(r, 400));
       det = (await c.apiCall(bob, "/api/chat", { action: "group_details", group: groupId })).data;
       await c.apiCall(bob, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "rename", label: "Renamed T4" } });
       det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add_member", member: devId } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add", member: devId } });
       det = (await c.apiCall(bob, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(bob, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove_member", member: caraId } });
+      await c.apiCall(bob, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove", member: caraId } });
       await new Promise((r) => setTimeout(r, 500));
       await cara.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       await cara.page.locator('[data-testid="chat-row"], #chat-contacts > button').filter({ hasText: "Renamed T4" }).first().click();

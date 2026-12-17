@@ -105,6 +105,13 @@ final class SpringEngine {
             return running;
         }
 
+        void syncFromExternal(float current) {
+            this.value = current;
+            this.target = current;
+            this.velocity = 0f;
+            this.lastFrameNanos = 0L;
+        }
+
         void snapTo(float targetValue) {
             cancel();
             if (onUpdate instanceof WeakViewListener && !((WeakViewListener) onUpdate).isAlive()) {
@@ -246,6 +253,9 @@ final class SpringEngine {
         } else {
             spring.setConfig(config);
             spring.setThresholds(posThreshold, velThreshold);
+            if (!spring.isRunning() || Math.abs(spring.getValue() - initial) > 1e-4f) {
+                spring.syncFromExternal(initial);
+            }
         }
         return spring;
     }

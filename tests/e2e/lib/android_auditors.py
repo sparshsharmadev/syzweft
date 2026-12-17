@@ -113,6 +113,19 @@ def is_ime_visible(dumpsys_input_method: str, insets: dict) -> bool:
     return m_shown and inset_vis
 
 
+def safe_bounds_from_insets(insets: dict, display_h: int, ime_vis: bool = False) -> tuple[int, int]:
+    status_bottom = insets.get("statusBars", {}).get("frame", Rect(0, 0, 0, 0)).y2
+    cutout_bottom = insets.get("displayCutout", {}).get("frame", Rect(0, 0, 0, 0)).y2
+    nav_top = insets.get("navigationBars", {}).get("frame", Rect(0, display_h, 0, display_h)).y1 or display_h
+    ime_top = insets.get("ime", {}).get("frame", Rect(0, display_h, 0, display_h)).y1 if ime_vis else display_h
+
+    safe_top = max(0, status_bottom, cutout_bottom)
+    safe_bottom = min(display_h, nav_top, ime_top if ime_vis and ime_top > safe_top else display_h)
+    if safe_bottom <= safe_top:
+        return 0, display_h
+    return safe_top, safe_bottom
+
+
 def parse_gfxinfo_framestats(raw: str) -> dict:
     if "has been frozen" in raw:
         return {"status": "frozen", "total_frames": 0, "janky_frames": 0, "jank_pct": 0.0, "p95_ms": 0.0}
@@ -143,16 +156,19 @@ def parse_gfxinfo_framestats(raw: str) -> dict:
                 break
             continue
         cols = [c for c in line.split(",") if c != ""]
-        if len(cols) < 18 or cols[0] != "0":
+        if len(cols) < 18:
             continue
         try:
+            flags = int(cols[0])
             intended_vsync = int(cols[2])
             frame_deadline = int(cols[9])
             frame_interval = int(cols[11])
             frame_completed = int(cols[17])
         except ValueError:
             continue
-        if frame_completed <= intended_vsync:
+        if (flags & ~0x3) != 0:
+            continue
+        if frame_completed <= intended_vsync or (frame_completed - intended_vsync) > 30_000_000_000:
             continue
         ft_ms = (frame_completed - intended_vsync) / 1e6
         frame_times.append(ft_ms)
@@ -187,19 +203,17 @@ def parse_gfxinfo_framestats(raw: str) -> dict:
     }
 
 
-def audit_amoled_pixels(png_bytes: bytes, insets: dict, ime_vis: bool = False, exclude_rects: list[Rect] | None = None) -> dict:
+def audit_amoled_pixels(
+    png_bytes: bytes,
+    insets: dict,
+    ime_vis: bool = False,
+    exclude_rects: list[Rect] | None = None,
+    require_crimson: bool = True,
+) -> dict:
     img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
     w, h = img.size
 
-    status_bottom = insets.get("statusBars", {}).get("frame", Rect(0, 0, w, 0)).y2
-    cutout_bottom = insets.get("displayCutout", {}).get("frame", Rect(0, 0, w, 0)).y2
-    nav_top = insets.get("navigationBars", {}).get("frame", Rect(0, h, w, h)).y1 or h
-    ime_top = insets.get("ime", {}).get("frame", Rect(0, h, w, h)).y1 if ime_vis else h
-
-    safe_top = max(0, status_bottom, cutout_bottom)
-    safe_bottom = min(h, nav_top, ime_top if ime_top > safe_top else h)
-    if safe_bottom <= safe_top:
-        safe_top, safe_bottom = 0, h
+    safe_top, safe_bottom = safe_bounds_from_insets(insets, h, ime_vis=ime_vis)
 
     px = img.load()
     total = 0
@@ -222,7 +236,7 @@ def audit_amoled_pixels(png_bytes: bytes, insets: dict, ime_vis: bool = False, e
                 pure_black += 1
             if lum > 210:
                 light_leak += 1
-            if r >= 125 and g <= 75 and b <= 90 and (r - max(g, b)) >= 70:
+            if 125 <= r <= 215 and g <= 55 and 15 <= b <= 80 and b > g and (r - max(g, b)) >= 70:
                 crimson_hits += 1
             if b >= 140 and (b - r) >= 40:
                 indigo_hits += 1
@@ -242,6 +256,8 @@ def audit_amoled_pixels(png_bytes: bytes, insets: dict, ime_vis: bool = False, e
         violations.append(f"Light-mode leak ratio {light_ratio:.3f} >= 0.04")
     if indigo_ratio >= 0.0005:
         violations.append(f"Legacy indigo leak ratio {indigo_ratio:.5f} >= 0.0005")
+    if require_crimson and crimson_hits == 0:
+        violations.append("No deep crimson accent pixels detected")
 
     return {
         "ok": len(violations) == 0,
@@ -256,7 +272,15 @@ def audit_amoled_pixels(png_bytes: bytes, insets: dict, ime_vis: bool = False, e
     }
 
 
-def audit_layout_bounds(nodes: list[UiNode], package: str, display_w: int, safe_top: int, safe_bottom: int, density_dpi: int) -> dict:
+def audit_layout_bounds(
+    nodes: list[UiNode],
+    package: str,
+    display_w: int,
+    safe_top: int,
+    safe_bottom: int,
+    density_dpi: int,
+    ignore_small_ids: tuple[str, ...] = (),
+) -> dict:
     scale = density_dpi / 160.0
     min_touch_px = round(44 * scale)
     clipped = []
@@ -276,15 +300,15 @@ def audit_layout_bounds(nodes: list[UiNode], package: str, display_w: int, safe_
             if not ("ListView" in n.cls or "ScrollView" in n.cls or "RecyclerView" in n.cls):
                 clipped.append({"id": n.res_id, "text": n.text[:30], "bounds": [b.x1, b.y1, b.x2, b.y2]})
         if n.clickable and n.enabled and min(b.width, b.height) < min_touch_px:
-            # Allow tiny inline chips/links only when explicitly annotated, otherwise flag
-            if b.width > 0 and b.height > 0:
+            if b.width > 0 and b.height > 0 and not any(n.res_id.endswith(suffix) for suffix in ignore_small_ids):
                 small_targets.append({"id": n.res_id, "desc": n.content_desc[:30], "size": [b.width, b.height], "min_px": min_touch_px})
         if "TextView" in n.cls and n.text.strip() and (b.height <= 0 or b.width <= 0):
             zero_text.append(n.text[:40])
 
     return {
-        "ok": len(clipped) == 0 and len(zero_text) == 0,
+        "ok": len(clipped) == 0 and len(zero_text) == 0 and len(small_targets) == 0,
         "clipped_count": len(clipped),
+        "small_touch_target_count": len(small_targets),
         "clipped": clipped[:10],
         "small_touch_targets": small_targets[:10],
         "zero_text": zero_text[:10],

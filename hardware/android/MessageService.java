@@ -197,7 +197,7 @@ public final class MessageService extends Service {
         PendingIntent decline = PendingIntent.getService(this,3,reject,flags);
 
         Notification incoming = notification(CALL_CHANNEL,video ? "Incoming video call" : "Incoming voice call")
-            .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+            .setSmallIcon(R.drawable.chat_notify_call)
             .setCategory(Notification.CATEGORY_CALL)
             .setPriority(Notification.PRIORITY_MAX)
             .setContentTitle(invite.optString("label","Syzweft"))
@@ -242,7 +242,7 @@ public final class MessageService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0, openChat,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, channel)
-            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setSmallIcon(R.drawable.chat_notify_message)
             .setContentTitle("Syzweft")
             .setContentText(body)
             .setContentIntent(open)

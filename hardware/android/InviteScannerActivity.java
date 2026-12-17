@@ -43,7 +43,7 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
         super.onCreate(state);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff090a0d);
+        root.setBackgroundColor(SyzweftDesign.BG_AMOLED);
         FrameLayout viewport = new FrameLayout(this);
         preview = new SurfaceView(this);
         preview.getHolder().addCallback(this);
@@ -52,7 +52,7 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
             private final Paint corner = new Paint(Paint.ANTI_ALIAS_FLAG);
             {
                 corner.setStyle(Paint.Style.STROKE);
-                corner.setColor(0xff8c96ff);
+                corner.setColor(SyzweftDesign.CRIMSON_BRIGHT);
                 corner.setStrokeCap(Paint.Cap.ROUND);
             }
             @Override protected void onDraw(Canvas canvas) {
@@ -83,7 +83,7 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setBackgroundColor(0xff12141b);
+        footer.setBackgroundColor(SyzweftDesign.SURFACE_SUBTLE);
         int unit = Math.round(16 * getResources().getDisplayMetrics().density);
         footer.setPadding(unit, unit, unit, unit);
         status = new TextView(this);
@@ -93,19 +93,16 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
         status.setPadding(0, 0, 0, unit);
         status.setGravity(Gravity.CENTER);
         status.setTextSize(14);
-        status.setTextColor(0xfff4f5f8);
+        status.setTextColor(SyzweftDesign.TEXT_PRIMARY);
         footer.addView(status);
         Button close = new Button(this);
         close.setText("Cancel");
         close.setAllCaps(false);
         close.setTypeface(Typeface.DEFAULT_BOLD);
         close.setTextSize(14);
-        close.setTextColor(0xfff4f5f8);
-        GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setColor(0xff1c1f29);
-        closeBg.setStroke(Math.round(getResources().getDisplayMetrics().density), 0xff262936);
-        closeBg.setCornerRadius(10 * getResources().getDisplayMetrics().density);
-        close.setBackground(closeBg);
+        close.setTextColor(SyzweftDesign.TEXT_PRIMARY);
+        close.setBackground(SyzweftDesign.pressable(this, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_MD, false));
+        SpringEngine.attachPress(close);
         close.setStateListAnimator(null);
         close.setMinimumHeight(Math.round(46 * getResources().getDisplayMetrics().density));
         close.setOnClickListener(view -> finish());
@@ -117,8 +114,8 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
             return insets;
         });
         setContentView(root);
-        getWindow().setStatusBarColor(0xff090a0d);
-        getWindow().setNavigationBarColor(0xff12141b);
+        getWindow().setStatusBarColor(SyzweftDesign.BG_AMOLED);
+        getWindow().setNavigationBarColor(SyzweftDesign.SURFACE_SUBTLE);
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {Manifest.permission.CAMERA}, PERMISSION);
         }

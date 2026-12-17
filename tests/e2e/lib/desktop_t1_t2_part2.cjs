@@ -1,9 +1,9 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { readFileSync, writeFileSync } = require("node:fs");
+const { existsSync, readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
-const { locate } = require("./desktop_helpers.cjs");
+const { locate, hexId } = require("./desktop_helpers.cjs");
 const { auditViewportOverflow, auditSettingsNoModalSprawl } = require("./r1_audit.cjs");
 const { setupUnlockedPair, PASS } = require("./desktop_t1_t2_part1.cjs");
 
@@ -78,31 +78,93 @@ function makePart2Tests() {
       assert.equal(readFileSync(dst, "utf8"), content);
     },
     "T1-F11-03": async (c) => {
-      const { alice, bob } = await setupUnlockedPair(c);
+      const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
+      const SIZE = 48 * 1024 * 1024;
       const bigFile = path.join(c.root, "telemetry.bin");
-      writeFileSync(bigFile, Buffer.alloc(12 * 1024 * 1024, 0x5a));
-      await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: bigFile, size: 12 * 1024 * 1024 } }));
+      const dstFile = path.join(c.root, "telemetry-recv.bin");
+      writeFileSync(bigFile, Buffer.alloc(SIZE, 0x5a));
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
+
       const snapshots = [];
-      alice.page.on("response", async (res) => {
-        if (res.url().endsWith("/api/chat") && res.status() === 200) {
-          const data = await res.json().catch(() => null);
-          if (data?.transfers?.length) snapshots.push(...data.transfers);
+      const uiTexts = [];
+      let polling = true;
+      const tStart = Date.now();
+      const pollLoop = (async () => {
+        while (polling) {
+          const [aSnap, bSnap, uiTxt] = await Promise.all([
+            c.apiCall(alice, "/api/chat", { action: "snapshot" }).catch(() => null),
+            c.apiCall(bob, "/api/chat", { action: "snapshot" }).catch(() => null),
+            alice.page.locator('[data-testid="transfer-list"], #chat-transfers').first().textContent().catch(() => ""),
+          ]);
+          for (const t of aSnap?.data?.transfers || []) snapshots.push({ side: "alice", elapsedMs: Date.now() - tStart, ...t });
+          for (const t of bSnap?.data?.transfers || []) snapshots.push({ side: "bob", elapsedMs: Date.now() - tStart, ...t });
+          if (uiTxt && uiTxt.trim()) uiTexts.push(uiTxt.trim());
+          await new Promise((r) => setTimeout(r, 20));
         }
-      });
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
-      await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
-      await bob.page.getByText("telemetry.bin").first().waitFor({ state: "visible", timeout: 20000 });
-      if (c.mode === "full" && snapshots.length > 0) {
-        const hasTelemetry = snapshots.some((t) => t.phase && Number.isFinite(t.bytes) && Number.isFinite(t.total));
-        assert.ok(hasTelemetry, "Missing transfer telemetry fields");
+      })();
+
+      const att = await c.apiCall(alice, "/api/chat", { action: "attach_file", peer: bobId, path: bigFile });
+      assert.equal(att.status, 200, `attach_file failed: ${JSON.stringify(att)}`);
+      await c.waitMessageText(bob, "telemetry.bin", 20000);
+      const saveRes = await c.apiCall(bob, "/api/chat", { action: "save_file", peer: aliceId, id: att.data.id, path: dstFile });
+      polling = false;
+      await pollLoop;
+      assert.equal(saveRes.status, 200, `save_file failed: ${JSON.stringify(saveRes)}`);
+
+      assert.ok(snapshots.length > 0, "Expected non-empty active transfer telemetry snapshots during 48 MiB transfer");
+      const validEntries = snapshots.filter(
+        (t) => typeof t.phase === "string" && t.phase.length > 0 && t.total === SIZE && Number.isFinite(t.bytes) && t.bytes >= 0 && t.bytes <= t.total
+      );
+      assert.ok(validEntries.length > 0, `Missing valid phase/bytes/total telemetry fields: ${JSON.stringify(snapshots.slice(0, 5))}`);
+      const hasResumable = validEntries.some((t) => (t.phase === "Sending" || t.phase === "Receiving") && t.resumable === true);
+      assert.ok(hasResumable, `Expected resumable=true on Sending/Receiving transfer telemetry: ${JSON.stringify(validEntries.slice(0, 8))}`);
+      const hasRateOrUi =
+        validEntries.some((t) => Number.isFinite(t.bytes_per_sec) && t.bytes_per_sec > 0) ||
+        uiTexts.some((txt) => /%|\/s|mib|kib|bytes|sending|receiving|encrypting/i.test(txt));
+      if (Date.now() - tStart >= 250) {
+        assert.ok(hasRateOrUi, `Expected UI transfer bar telemetry or bytes_per_sec when elapsed >= 250ms; snapshots=${JSON.stringify(validEntries.slice(0, 5))}`);
       }
     },
     "T1-F11-04": async (c) => {
-      const { alice } = await setupUnlockedPair(c);
-      const res = await c.apiCall(alice, "/api/chat", { action: "cancel_transfer", id: "nonexistent-or-active" });
-      assert.equal(res.status, 200);
+      const { alice, bob, aliceId, bobId } = await setupUnlockedPair(c);
+      const SIZE = 64 * 1024 * 1024;
+      const src = path.join(c.root, "cancel-target.bin");
+      const dst = path.join(c.root, "cancel-saved.bin");
+      writeFileSync(src, Buffer.alloc(SIZE, 0x3c));
+      const att = await c.apiCall(alice, "/api/chat", { action: "attach_file", peer: bobId, path: src });
+      assert.equal(att.status, 200, `attach_file failed: ${JSON.stringify(att)}`);
+      await c.openChatByLabel(bob, "Alice");
+      await c.waitMessageText(bob, "cancel-target.bin", 20000);
+
+      const savePromise = c.apiCall(bob, "/api/chat", { action: "save_file", peer: aliceId, id: att.data.id, path: dst });
+      let activeId = null;
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline && !activeId) {
+        const snap = (await c.apiCall(bob, "/api/chat", { action: "snapshot" })).data;
+        if (snap?.transfers?.length > 0) {
+          activeId = snap.transfers[0].id;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      assert.ok(activeId, "Failed to observe active transfer in Bob's snapshot before completion");
+      const cancelBtn = (await locate(bob.page, "transfer-cancel", c.mode)).first();
+      let cancelRes;
+      if ((await cancelBtn.count()) > 0 && (await cancelBtn.isVisible())) {
+        await cancelBtn.click();
+        cancelRes = { status: 200, data: { cancelled: true } };
+      } else {
+        cancelRes = await c.apiCall(bob, "/api/chat", { action: "cancel_transfer", id: activeId });
+      }
+      assert.equal(cancelRes.status, 200, `cancel_transfer failed: ${JSON.stringify(cancelRes)}`);
+      assert.equal(cancelRes.data?.cancelled, true, `Expected cancelled=true: ${JSON.stringify(cancelRes)}`);
+      const saveRes = await savePromise;
+      assert.notEqual(saveRes.status, 200, "save_file should abort with non-200 after cancel_transfer");
+      assert.equal(existsSync(dst), false, "Cancelled transfer must not leave finalized destination file");
+      const afterSnap = (await c.apiCall(bob, "/api/chat", { action: "snapshot" })).data;
+      assert.equal((afterSnap.transfers || []).some((t) => t.id === activeId), false, "Cancelled transfer still in active transfers");
+      assert.equal((afterSnap.failed_transfers || []).some((t) => t.id === activeId), false, "Cancelled transfer must not enter failed_transfers");
     },
     "T2-F11-04": async (c) => {
       const { alice } = await setupUnlockedPair(c);
@@ -115,12 +177,12 @@ function makePart2Tests() {
       const { alice, bob, bobId } = await setupUnlockedPair(c);
       await c.apiCall(bob, "/api/chat/lock", {});
       await c.openChatByLabel(alice, "Bob");
-      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "off-q-1", text: "Queued offline", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("off-q-1"), text: "Queued offline", reply_to: null });
       await alice.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       await c.waitMessageText(alice, "Queued offline");
-      const res = await c.apiCall(alice, "/api/chat", { action: "retry_message", target: bobId, id: "off-q-1" });
+      const res = await c.apiCall(alice, "/api/chat", { action: "retry_message", target: bobId, id: hexId("off-q-1") });
       assert.equal(res.status, 200);
-      await c.apiCall(alice, "/api/chat", { action: "cancel_message", target: bobId, id: "off-q-1" });
+      await c.apiCall(alice, "/api/chat", { action: "cancel_message", target: bobId, id: hexId("off-q-1") });
       await alice.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       assert.equal(await (await locate(alice.page, "message-stream", c.mode)).getByText("Queued offline").count(), 0);
     },
@@ -335,16 +397,33 @@ function makePart2Tests() {
     "T2-F13-04": async (c) => {
       const alice = await c.spawnPeer("alice");
       await c.unlockNewPeer(alice, PASS);
-      const res = await c.apiCall(alice, "/api/chat", {
+      const badBio = await c.apiCall(alice, "/api/chat", {
         action: "set_profile",
-        name: "A".repeat(120),
-        bio: "B".repeat(300),
-        handle: "@" + "h".repeat(80),
+        name: "Alice",
+        bio: "B".repeat(161),
+        handle: "@alice_ok",
         avatar: null,
       });
-      assert.ok(res.status === 200 || res.status === 400);
+      assert.equal(badBio.status, 400, "Bio > 160 chars must be rejected with 400");
+      const badHandle = await c.apiCall(alice, "/api/chat", {
+        action: "set_profile",
+        name: "Alice",
+        bio: "Short bio",
+        handle: "@" + "h".repeat(33),
+        avatar: null,
+      });
+      assert.equal(badHandle.status, 400, "Handle > 32 chars must be rejected with 400");
+      const okRes = await c.apiCall(alice, "/api/chat", {
+        action: "set_profile",
+        name: "A".repeat(64),
+        bio: "B".repeat(160),
+        handle: "@" + "h".repeat(32),
+        avatar: null,
+      });
+      assert.equal(okRes.status, 200, `Exact max boundary profile must succeed: ${JSON.stringify(okRes)}`);
       const snap = (await c.apiCall(alice, "/api/chat", { action: "snapshot" })).data;
-      assert.ok(snap.profile.handle.length <= 40 && snap.profile.bio.length <= 200);
+      assert.equal(snap.profile.handle, "@" + "h".repeat(32));
+      assert.equal(snap.profile.bio, "B".repeat(160));
     },
     "T2-F13-05": async (c) => {
       for (const vp of [{ width: 1280, height: 800 }, { width: 320, height: 760 }]) {
@@ -401,6 +480,21 @@ function makePart2Tests() {
       await c.openChatByLabel(alice, "Bob");
       await c.sendMessageUI(alice, "Unreachable peer test");
       await c.waitMessageText(alice, "Unreachable peer test");
+      const net = (await locate(alice.page, "network-status", c.mode)).first();
+      await net.waitFor({ state: "visible" });
+      assert.match((await net.textContent()) || "", /direct only|offline/i);
+      assert.notEqual(await net.getAttribute("data-network"), "internet");
+      const delivery = (await locate(alice.page, "delivery-status", c.mode)).last();
+      await delivery.waitFor({ state: "visible" });
+      const dAttr = (await delivery.getAttribute("data-delivery")) || "";
+      const dText =
+        (await delivery.getAttribute("aria-label")) ||
+        (await delivery.getAttribute("title")) ||
+        (await delivery.textContent()) ||
+        "";
+      assert.ok(dAttr === "queued" || /queued/i.test(dText), `Expected queued status indicator, got data-delivery=${dAttr} label=${dText}`);
+      const input = (await locate(alice.page, "composer-input", c.mode)).first();
+      assert.equal(await input.isEditable(), true);
       assert.equal(c.errors.length, 0);
     },
 
@@ -570,13 +664,28 @@ function makePart2Tests() {
       await alice.page.locator("[data-ui='close']").click();
     },
     "T2-F16-01": async (c) => {
-      const { alice, bobId } = await setupUnlockedPair(c);
+      const { alice, aliceId, bobId } = await setupUnlockedPair(c);
+      const assertCallDisabled = async (label) => {
+        for (const key of ["voice-call-btn", "video-call-btn"]) {
+          const btn = await locate(alice.page, key, c.mode);
+          if ((await btn.count()) > 0 && (await btn.first().isVisible())) {
+            assert.equal(await btn.first().isEnabled(), false, `${key} must be hidden or disabled on ${label}`);
+          }
+        }
+      };
       await alice.page.locator('[data-testid="chat-row"][data-self="true"], #chat-contacts .self-row').first().click();
-      assert.equal(await alice.page.locator("#chat-voice-call").isVisible(), false);
+      await (await locate(alice.page, "composer-input", c.mode)).first().waitFor({ state: "visible" });
+      await assertCallDisabled("self-chat");
+      const selfRoom = await c.apiCall(alice, "/api/chat", { action: "call_room", target: aliceId });
+      assert.equal(selfRoom.status, 400, "call_room on self must fail with 400");
+
       await c.apiCall(alice, "/api/chat", { action: "set_blocked", peer: bobId, blocked: true });
       await alice.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       await alice.page.locator('[data-testid="chat-row"], #chat-contacts > button').filter({ hasText: "Bob" }).first().click();
-      assert.equal(await alice.page.locator("#chat-voice-call").isVisible(), false);
+      await (await locate(alice.page, "blocked-banner", c.mode)).first().waitFor({ state: "visible" });
+      await assertCallDisabled("blocked contact");
+      const blkRoom = await c.apiCall(alice, "/api/chat", { action: "call_room", target: bobId });
+      assert.equal(blkRoom.status, 400, "call_room on blocked peer must fail with 400");
     },
     "T2-F16-02": async (c) => {
       const { alice } = await setupUnlockedPair(c);
@@ -610,10 +719,18 @@ function makePart2Tests() {
         action: "manage_group",
         group: groupId,
         revision: det.revision,
-        change: { type: "remove_member", member: caraId },
+        change: { type: "remove", member: caraId },
       });
-      await bob.page.locator("[data-ui='status']").getByText(/changed|ended|updated|closed/i).waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
-      await alice.page.locator("[data-ui='close']").click().catch(() => {});
+      for (const peer of [alice, bob]) {
+        await peer.page
+          .locator("[data-ui='status']")
+          .getByText(/membership changed|no longer available|ended/i)
+          .waitFor({ state: "visible", timeout: 15000 });
+        assert.equal(await peer.page.locator("[data-ui='mute']").isVisible(), false, `${peer.name} mute must hide after stopCall()`);
+        const closeBtn = peer.page.locator("[data-ui='close']");
+        assert.match((await closeBtn.textContent()) || "", /close/i);
+        await closeBtn.click();
+      }
     },
     "T2-F16-05": async (c) => {
       const { alice, bob } = await setupUnlockedPair(c, { aViewport: { width: 320, height: 760 } });
@@ -686,7 +803,7 @@ function makePart2Tests() {
     "T2-F17-02": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
       await c.apiCall(alice, "/api/chat", { action: "set_blocked", peer: bobId, blocked: true });
-      const res = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: "blk-1", text: "Blocked", reply_to: null });
+      const res = await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId("blk-1"), text: "Blocked", reply_to: null });
       assert.equal(res.status, 400);
     },
     "T2-F17-03": async (c) => {
@@ -703,14 +820,55 @@ function makePart2Tests() {
     },
     "T2-F17-05": async (c) => {
       const { alice, bobId } = await setupUnlockedPair(c);
-      const tooLong = await c.apiCall(alice, "/api/chat", {
+      await c.openChatByLabel(alice, "Bob");
+      await alice.page.locator("#chat-peer-trigger, [data-testid='thread-header'] button").first().click();
+      await alice.page.getByRole("button", { name: /report contact/i }).first().click();
+      for (const chip of ["Spam", "Harassment", "Impersonation", "Abuse"]) {
+        await alice.page.getByText(chip, { exact: true }).first().waitFor({ state: "visible" });
+      }
+      await alice.page.getByText("Abuse", { exact: true }).first().click();
+      const noteBox = alice.page.locator("#chat-report-note, [data-testid='report-note']").or(alice.page.getByLabel(/details/i)).first();
+      await noteBox.waitFor({ state: "visible" });
+      assert.equal(await noteBox.getAttribute("maxlength"), "300");
+      await noteBox.click();
+      await noteBox.pressSequentially("R".repeat(305));
+      assert.equal((await noteBox.inputValue()).length, 300, "UI report textarea must enforce maxlength=300");
+      const blockToggle = alice.page.getByLabel(/block/i).first();
+      if (await blockToggle.isChecked()) await blockToggle.uncheck();
+      await alice.page.getByRole("button", { name: /submit report/i }).first().click();
+      await alice.page.waitForFunction(async () => {
+        const s = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "X-Syzweft-Token": TOKEN, "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "snapshot" }),
+        }).then((r) => r.json());
+        return (s.reports_count || 0) >= 1;
+      });
+
+      const emptyReason = await c.apiCall(alice, "/api/chat", {
+        action: "report_contact",
+        target: bobId,
+        reason: "",
+        note: "Missing reason",
+        block_and_delete: false,
+      });
+      assert.equal(emptyReason.status, 400);
+      const tooLongApi = await c.apiCall(alice, "/api/chat", {
         action: "report_contact",
         target: bobId,
         reason: "Abuse",
-        note: "R".repeat(350),
+        note: "R".repeat(401),
         block_and_delete: false,
       });
-      assert.ok(tooLong.status === 400 || tooLong.status === 200);
+      assert.equal(tooLongApi.status, 400);
+      const okApi = await c.apiCall(alice, "/api/chat", {
+        action: "report_contact",
+        target: bobId,
+        reason: "Abuse",
+        note: "R".repeat(300),
+        block_and_delete: false,
+      });
+      assert.equal(okApi.status, 200);
     },
 
     // ---------------- F18: Group Creation & Management ----------------
@@ -743,18 +901,18 @@ function makePart2Tests() {
       const { bobId: devId } = await c.pairPeers(alice, dev, "Alice", "Dev");
 
       let det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "set_admin", member: bobId, admin: true } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "set_admin", member: bobId, enabled: true } });
       await new Promise((r) => setTimeout(r, 500));
       det = (await c.apiCall(bob, "/api/chat", { action: "group_details", group: groupId })).data;
       await c.apiCall(bob, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "rename", label: "Renamed Squad" } });
       det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add_member", member: devId } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add", member: devId } });
       await c.openChatByLabel(dev, "Renamed Squad");
     },
     "T1-F18-05": async (c) => {
       const { alice, bob, cara, caraId, groupId } = await setupGroup3Peers(c);
       const det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove_member", member: caraId } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove", member: caraId } });
       await new Promise((r) => setTimeout(r, 500));
       await cara.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
       await cara.page.locator('[data-testid="chat-row"], #chat-contacts > button').filter({ hasText: "Core Squad" }).first().click();
@@ -780,18 +938,18 @@ function makePart2Tests() {
     "T2-F18-03": async (c) => {
       const { alice, cara, caraId, groupId } = await setupGroup3Peers(c);
       const det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove_member", member: caraId } });
-      const postRemove = await c.apiCall(cara, "/api/chat", { action: "send_group", group: groupId, id: "rm-1", text: "Should fail", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "remove", member: caraId } });
+      const postRemove = await c.apiCall(cara, "/api/chat", { action: "send_group", group: groupId, id: hexId("rm-1"), text: "Should fail", reply_to: null });
       assert.equal(postRemove.status, 400);
     },
     "T2-F18-04": async (c) => {
       const { alice, groupId } = await setupGroup3Peers(c);
-      await c.apiCall(alice, "/api/chat", { action: "send_group", group: groupId, id: "secret-pre", text: "Pre-join private", reply_to: null });
+      await c.apiCall(alice, "/api/chat", { action: "send_group", group: groupId, id: hexId("secret-pre"), text: "Pre-join private", reply_to: null });
       const dev = await c.spawnPeer("dev");
       await c.unlockNewPeer(dev, PASS);
       const { bobId: devId } = await c.pairPeers(alice, dev, "Alice", "Dev");
       const det = (await c.apiCall(alice, "/api/chat", { action: "group_details", group: groupId })).data;
-      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add_member", member: devId } });
+      await c.apiCall(alice, "/api/chat", { action: "manage_group", group: groupId, revision: det.revision, change: { type: "add", member: devId } });
       await c.openChatByLabel(dev, "Core Squad");
       assert.equal(await (await locate(dev.page, "message-stream", c.mode)).getByText("Pre-join private").count(), 0);
     },
@@ -918,7 +1076,7 @@ function makePart2Tests() {
       writeFileSync(fp, await c.makePngBuffer(alice.page, 80, 80));
       await c.apiCall(alice, "/api/chat", { action: "attach_file", peer: bobId, path: fp });
       for (let i = 0; i < 125; i++) {
-        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: `p-${i}`, text: `Msg ${i}`, reply_to: null });
+        await c.apiCall(alice, "/api/chat", { action: "send", peer: bobId, id: hexId(`p-${i}`), text: `Msg ${i}`, reply_to: null });
       }
       await c.openChatByLabel(alice, "Bob");
       await alice.page.locator("#chat-thread-menu summary, [data-testid='thread-options']").first().click();
@@ -937,11 +1095,37 @@ function makePart2Tests() {
     "T1-F20-03": async (c) => {
       const alice = await c.spawnPeer("alice");
       await c.unlockNewPeer(alice, PASS);
-      for (const tab of ["send", "receive", "outbox", "identity"]) {
-        const btn = alice.page.locator(`[data-tab="${tab}"]`).first();
-        if (await btn.isVisible().catch(() => false)) {
+      if (c.mode === "full") {
+        const nav = (await locate(alice.page, "nav-rail", c.mode)).first();
+        await nav.getByRole("button", { name: /settings/i }).first().click();
+        await (await locate(alice.page, "settings-view", c.mode)).first().waitFor({ state: "visible" });
+        await alice.page.getByRole("button", { name: /developer & file tools|file tools|tools/i }).first().click();
+      } else {
+        await alice.page.locator("#chat-settings").first().click();
+        await alice.page.locator("#chat-preferences").waitFor({ state: "visible" });
+        await alice.page.locator("#chat-tools").first().click();
+      }
+      await (await locate(alice.page, "tools-view", c.mode)).first().waitFor({ state: "visible" });
+
+      const tabs = [
+        { tab: "send", label: /send/i, viewSel: "#view-send, [data-testid='tools-view']" },
+        { tab: "receive", label: /receive/i, viewSel: "#view-receive, [data-testid='tools-view']" },
+        { tab: "outbox", label: /outbox/i, viewSel: "#view-outbox, [data-testid='tools-view']" },
+        { tab: "identity", label: /device|identity/i, viewSel: "#view-identity, [data-testid='tools-view']" },
+      ];
+      for (const vp of [{ width: 1280, height: 800 }, { width: 320, height: 760 }]) {
+        await alice.page.setViewportSize(vp);
+        for (const t of tabs) {
+          const tabBtn = alice.page
+            .locator(`[data-tab="${t.tab}"], [data-testid="tools-view"] [role="tab"]`)
+            .filter({ hasText: t.label })
+            .first();
+          const btn = (await tabBtn.count()) > 0 ? tabBtn : alice.page.locator(`[data-tab="${t.tab}"]`).first();
+          await btn.waitFor({ state: "visible" });
           await btn.click();
-          assert.ok((await auditViewportOverflow(alice.page)).ok, `Overflow in ${tab} view`);
+          await alice.page.locator(t.viewSel).first().waitFor({ state: "visible" });
+          const ov = await auditViewportOverflow(alice.page);
+          assert.ok(ov.ok, `Overflow in ${t.tab} view at ${vp.width}x${vp.height}: ${JSON.stringify(ov)}`);
         }
       }
     },

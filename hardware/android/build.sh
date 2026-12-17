@@ -22,7 +22,15 @@ media_dir="$source_dir/../../ui"
 cp "$media_dir"/media.html "$media_dir"/media.js "$media_dir"/media.css "$media_dir"/media-mobile.js "$output/assets/"
 manifest="$source_dir/AndroidManifest.xml"
 link_options=()
-if [[ ${SYZWEFT_SIDE_BY_SIDE:-0} == 1 ]]; then
+if [[ ${SYZWEFT_E2E:-0} == 1 ]]; then
+    # Isolated E2E test sandbox so preview and release user data remain untouched.
+    sed -e 's/android:label="Syzweft"/android:label="Syzweft E2E"/' \
+        -e 's/android:name="\./android:name="dev.syzweft.signingtest./g' \
+        -e 's/android:targetPackage="dev.syzweft.signingtest"/android:targetPackage="dev.syzweft.e2etest"/' \
+        "$manifest" >"$output/AndroidManifest.xml"
+    manifest="$output/AndroidManifest.xml"
+    link_options+=(--rename-manifest-package dev.syzweft.e2etest)
+elif [[ ${SYZWEFT_SIDE_BY_SIDE:-0} == 1 ]]; then
     # Keep the Java/JNI namespace while installing into a separate Android sandbox.
     sed -e 's/android:label="Syzweft"/android:label="Syzweft Preview"/' \
         -e 's/android:name="\./android:name="dev.syzweft.signingtest./g' \

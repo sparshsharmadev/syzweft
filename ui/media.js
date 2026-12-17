@@ -10,6 +10,7 @@
       this.peers = new Map();
       this.dialog = document.createElement("dialog");
       this.dialog.className = "media-panel";
+      this.dialog.dataset.testid = "call-panel";
       this.dialog.innerHTML = `
         <div class="media-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>End-to-end encrypted</span></div>
         <div data-ui="orb" class="media-orb" aria-hidden="true"></div>
@@ -23,7 +24,7 @@
           <button type="button" data-ui="camera" hidden>Camera off</button>
           <button type="button" data-ui="speaker" hidden>Speaker</button>
           <button type="button" data-ui="flip" hidden>Flip</button>
-          <button type="button" data-ui="close">Close</button>
+          <button type="button" id="szw_call_hangup" data-ui="close">Close</button>
         </div>
 `;
       this.ui = Object.fromEntries([...this.dialog.querySelectorAll("[data-ui]")].map(el => [el.dataset.ui, el]));

@@ -52,7 +52,18 @@ async function auditAestheticR1(page, options = {}) {
         };
       };
 
-      const isCrimson = (rgb) => rgb && rgb.a > 0.2 && rgb.r > 130 && rgb.g < 65 && rgb.b < 85;
+      const isCrimson = (rgb) =>
+        Boolean(
+          rgb &&
+            rgb.a > 0.2 &&
+            rgb.r >= 125 &&
+            rgb.r <= 215 &&
+            rgb.g <= 55 &&
+            rgb.b >= 15 &&
+            rgb.b <= 80 &&
+            rgb.b > rgb.g &&
+            rgb.r - Math.max(rgb.g, rgb.b) >= 70
+        );
 
       // 1. Root & primary shell background must be pure AMOLED #000000
       const bodyBg = getComputedStyle(document.body).backgroundColor;
@@ -124,11 +135,46 @@ async function auditAestheticR1(page, options = {}) {
       }
 
       // 4. Zero decorative all-around borders, gradients, backdrop-filter, decorative shadows
-      const borderSelectors = [
-        '[data-testid="message-item"]',
-        '[data-testid="chat-row"]',
-        '[data-testid="settings-group"]',
+      const surfaceSelectors = [
         '[data-testid="app-shell"]',
+        '[data-testid="nav-rail"]',
+        '[data-testid="unlock-screen"]',
+        '[data-testid="chat-list"]',
+        '[data-testid="chat-row"]',
+        '[data-testid="chat-search"]',
+        '[data-testid="thread-panel"]',
+        '[data-testid="thread-header"]',
+        '[data-testid="message-item"]',
+        '[data-testid="reply-quote"]',
+        '[data-testid="composer-form"]',
+        '[data-testid="composer-input"]',
+        '[data-testid="attachment-preview-strip"]',
+        '[data-testid="reply-draft"]',
+        '[data-testid="voice-recorder"]',
+        '[data-testid="voice-player"]',
+        '[data-testid="transfer-list"]',
+        '[data-testid="transfer-item"]',
+        '[data-testid="settings-view"]',
+        '[data-testid="settings-group"]',
+        '[data-testid="profile-view"]',
+        '[data-testid="privacy-view"]',
+        '[data-testid="blocked-view"]',
+        '[data-testid="shared-media-view"]',
+        '[data-testid="calls-view"]',
+        '[data-testid="contact-profile-view"]',
+        '[data-testid="group-info-view"]',
+        '[data-testid="tools-view"]',
+        '[data-testid="call-panel"]',
+        '[data-testid="call-row"]',
+        '[data-testid="call-card"]',
+        '[data-testid="share-invite-panel"]',
+        '[data-testid="add-contact-panel"]',
+        '[data-testid="group-create-panel"]',
+        "dialog[open]",
+        ".card",
+        ".rebuilt-card",
+        '[class*="card"]',
+        ".chat-avatar",
         ".msg-bubble",
         ".chat-contacts > button",
         ".chat-contacts > .self-row",
@@ -136,21 +182,29 @@ async function auditAestheticR1(page, options = {}) {
         ".settings-device-card",
         ".settings-profile-card",
         ".chat-group-dialog",
+        ".media-panel",
+        ".media-orb",
       ];
-      let borderViolations = 0;
-      for (const sel of borderSelectors) {
+      const surfaceSelectorStr = surfaceSelectors.join(", ");
+      const borderCandidates = new Set();
+      for (const sel of surfaceSelectors) {
         for (const el of document.querySelectorAll(sel)) {
-          if (!isVisible(el)) continue;
-          const cs = getComputedStyle(el);
-          const widths = ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"].map((k) =>
-            parseFloat(cs[k])
-          );
-          const colors = ["borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"].map((k) =>
-            parseRgb(cs[k])
-          );
-          const allFourBorders = widths.every((w) => w >= 0.9) && colors.every((c) => c && c.a > 0.02);
-          if (allFourBorders) borderViolations++;
+          const tag = el.tagName.toLowerCase();
+          if (tag === "img" || tag === "svg" || tag === "canvas" || tag === "video") continue;
+          if (isVisible(el)) borderCandidates.add(el);
         }
+      }
+      let borderViolations = 0;
+      for (const el of borderCandidates) {
+        const cs = getComputedStyle(el);
+        const widths = ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"].map((k) =>
+          parseFloat(cs[k])
+        );
+        const colors = ["borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"].map((k) =>
+          parseRgb(cs[k])
+        );
+        const allFourBorders = widths.every((w) => w >= 0.9) && colors.every((c) => c && c.a > 0.02);
+        if (allFourBorders) borderViolations++;
       }
       metrics.allAroundBorders = borderViolations;
       if (borderViolations > 0) {
@@ -160,19 +214,23 @@ async function auditAestheticR1(page, options = {}) {
       let gradientHits = 0;
       let backdropHits = 0;
       let shadowHits = 0;
+      const shadowSelectorStr = `${surfaceSelectorStr}, nav, aside`;
       for (const el of allVisible) {
         const tag = el.tagName.toLowerCase();
         const cs = getComputedStyle(el);
-        if (tag !== "img" && tag !== "svg" && tag !== "canvas" && cs.backgroundImage && cs.backgroundImage !== "none") {
+        if (tag !== "img" && tag !== "svg" && tag !== "canvas" && tag !== "video" && cs.backgroundImage && cs.backgroundImage !== "none") {
           if (/gradient\(/i.test(cs.backgroundImage)) gradientHits++;
         }
         const bf = cs.backdropFilter || cs.webkitBackdropFilter || "none";
         if (bf && bf !== "none") backdropHits++;
 
         if (
-          el.matches(
-            '[data-testid="message-item"], [data-testid="chat-row"], [data-testid="app-shell"], .msg-bubble, .empty-workspace-card, .media-orb, .chat-group-dialog, nav, aside'
-          )
+          tag !== "img" &&
+          tag !== "svg" &&
+          tag !== "canvas" &&
+          tag !== "video" &&
+          el.matches(shadowSelectorStr) &&
+          !(el === document.activeElement && el.matches("input, textarea, button, a, summary"))
         ) {
           if (cs.boxShadow && cs.boxShadow !== "none") shadowHits++;
         }
@@ -186,41 +244,78 @@ async function auditAestheticR1(page, options = {}) {
 
       // 5. Zero emoji / raw-glyph UI chrome in buttons/labels/chrome
       const emojiRe = /\p{Extended_Pictographic}/u;
-      const chromeEmojiViolations = [];
-      for (const el of document.querySelectorAll("button, summary, a, label, [role='button'], h1, h2, h3, nav *")) {
-        if (!isVisible(el)) continue;
-        if (
-          el.closest(
-            '[data-testid="message-item"] .msg-text, [data-testid="message-reactions"], .reaction-choices, .reactions, [data-testid="message-body"]'
-          )
-        ) {
-          continue;
-        }
-        // Inspect direct text nodes only to avoid counting user-generated peer names inside nested spans unless needed
-        for (const node of el.childNodes) {
-          if (node.nodeType !== Node.TEXT_NODE) continue;
+      const userContentSel = [
+        '[data-testid="message-body"]',
+        ".msg-text",
+        ".chat-body",
+        '[data-testid="reply-quote"]',
+        '[data-testid="reply-draft"]',
+        '[data-testid="chat-row"] .chat-name',
+        '[data-testid="chat-row"] .chat-last',
+        '[data-testid="chat-row"] [data-testid="chat-preview"]',
+        "#chat-contacts .chat-name",
+        "#chat-contacts .chat-last",
+        "#chat-peer",
+        '[data-testid="thread-title"]',
+      ].join(", ");
+      const reactionContainerSel =
+        '[data-testid="reaction-picker"], #chat-reaction-choices, .reaction-choices, [data-testid="message-reactions"], .reactions';
+      const chromeEmojiSet = new Set();
+      const seenTextNodes = new Set();
+      for (const rootEl of document.querySelectorAll("button, summary, a, label, [role='button'], h1, h2, h3, nav *")) {
+        if (!isVisible(rootEl)) continue;
+        const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (seenTextNodes.has(node)) continue;
+          seenTextNodes.add(node);
+          const parent = node.parentElement;
+          if (!parent || !isVisible(parent)) continue;
+          if (parent.closest("svg, script, style")) continue;
+          if (parent.closest(userContentSel)) continue;
           const txt = node.nodeValue.trim();
           if (!txt) continue;
-          if ([...reactionEmojis].some((e) => txt === e)) continue;
-          if (emojiRe.test(txt)) chromeEmojiViolations.push(txt.slice(0, 40));
+          if (parent.closest(reactionContainerSel) && reactionEmojis.includes(txt)) {
+            continue;
+          }
+          if (emojiRe.test(txt)) chromeEmojiSet.add(txt.slice(0, 40));
           for (const g of rawGlyphs) {
-            if (txt.includes(g)) chromeEmojiViolations.push(`${g} in "${txt.slice(0, 30)}"`);
+            if (txt.includes(g)) chromeEmojiSet.add(`${g} in "${txt.slice(0, 30)}"`);
           }
         }
       }
+      const chromeEmojiViolations = [...chromeEmojiSet];
       metrics.chromeEmojiCount = chromeEmojiViolations.length;
       if (chromeEmojiViolations.length > 0) {
         violations.push(`Emoji/raw-glyph UI chrome detected: ${chromeEmojiViolations.slice(0, 5).join("; ")}`);
       }
 
-      // Verify SVG icons have consistent stroke weights (1.4 - 2.2) when stroked
+      // Verify SVG icons have consistent stroke weights (1.3 - 2.4) when stroked
       let badSvgStrokes = 0;
       for (const svg of document.querySelectorAll("svg")) {
         if (!isVisible(svg)) continue;
-        const sw = parseFloat(svg.getAttribute("stroke-width") || getComputedStyle(svg).strokeWidth || "0");
-        if (sw > 0 && (sw < 1.3 || sw > 2.4)) badSvgStrokes++;
+        const shapes = [...svg.querySelectorAll("path, circle, rect, line, polyline, polygon")];
+        const targets = shapes.length ? shapes : [svg];
+        let svgBad = false;
+        for (const el of targets) {
+          const cs = getComputedStyle(el);
+          if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) continue;
+          const stroke = (cs.stroke || "none").trim().toLowerCase();
+          if (stroke === "none" || stroke === "" || stroke === "rgba(0, 0, 0, 0)") {
+            continue;
+          }
+          const sw = parseFloat(el.getAttribute("stroke-width") || cs.strokeWidth || "0");
+          if (!Number.isFinite(sw) || sw < 1.3 || sw > 2.4) {
+            svgBad = true;
+            break;
+          }
+        }
+        if (svgBad) badSvgStrokes++;
       }
       metrics.badSvgStrokes = badSvgStrokes;
+      if (badSvgStrokes > 0) {
+        violations.push(`Found ${badSvgStrokes} SVG icon(s) with invalid stroke-width (expected 1.3-2.4px)`);
+      }
 
       if (checkBubbleGrouping) {
         const items = [...document.querySelectorAll('[data-testid="message-item"], #chat-log .msg')].filter(isVisible);
@@ -289,11 +384,16 @@ async function auditMessageGrouping(page) {
       outgoing: el.getAttribute("data-outgoing") ?? (el.classList.contains("out") ? "true" : "false"),
     }));
     // Expect first 3 same-side (e.g. outgoing) and 4th opposite-side
+    const firstSide = rects[0].outgoing;
+    const sidesOk =
+      rects[1].outgoing === firstSide &&
+      rects[2].outgoing === firstSide &&
+      rects[3].outgoing !== firstSide;
     const gap12 = rects[1].rect.top - rects[0].rect.bottom;
     const gap23 = rects[2].rect.top - rects[1].rect.bottom;
     const gap34 = rects[3].rect.top - rects[2].rect.bottom;
-    const ok = gap12 <= 4.5 && gap23 <= 4.5 && gap34 >= 10;
-    return { ok, gap12, gap23, gap34 };
+    const ok = sidesOk && gap12 <= 4.5 && gap23 <= 4.5 && gap34 >= 10;
+    return { ok, sidesOk, sides: rects.map((r) => r.outgoing), gap12, gap23, gap34 };
   });
 }
 

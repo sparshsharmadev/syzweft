@@ -3,4 +3,64 @@
     <item name="syz_spring_scale" type="id"/>
     <item name="syz_spring_tx" type="id"/>
     <item name="syz_spring_ty" type="id"/>
+
+    <!-- Unlock & Onboarding -->
+    <item name="szw_unlock_passphrase" type="id"/>
+    <item name="szw_unlock_confirm" type="id"/>
+    <item name="szw_unlock_pass_meter" type="id"/>
+    <item name="szw_unlock_submit" type="id"/>
+    <item name="szw_unlock_biometric" type="id"/>
+    <item name="szw_unlock_status" type="id"/>
+    <item name="szw_unlock_network_toggle" type="id"/>
+    <item name="szw_unlock_direct_only" type="id"/>
+
+    <!-- Home & Navigation -->
+    <item name="szw_nav_chats" type="id"/>
+    <item name="szw_nav_calls" type="id"/>
+    <item name="szw_nav_settings" type="id"/>
+    <item name="szw_home_search" type="id"/>
+    <item name="szw_chat_list" type="id"/>
+    <item name="szw_new_chat_btn" type="id"/>
+    <item name="szw_net_status" type="id"/>
+
+    <!-- Conversation & Transfers -->
+    <item name="szw_thread_header" type="id"/>
+    <item name="szw_thread_title" type="id"/>
+    <item name="szw_thread_list" type="id"/>
+    <item name="szw_scroll_latest" type="id"/>
+    <item name="szw_blocked_banner" type="id"/>
+    <item name="szw_reply_strip" type="id"/>
+    <item name="szw_transfer_bar" type="id"/>
+    <item name="szw_transfer_cancel" type="id"/>
+
+    <!-- Message Items & Lightbox -->
+    <item name="szw_msg_bubble" type="id"/>
+    <item name="szw_msg_text" type="id"/>
+    <item name="szw_msg_quote" type="id"/>
+    <item name="szw_msg_meta" type="id"/>
+    <item name="szw_msg_reactions" type="id"/>
+    <item name="szw_msg_media" type="id"/>
+    <item name="szw_msg_voice_play" type="id"/>
+    <item name="szw_lightbox_close" type="id"/>
+    <item name="szw_lightbox_zoom" type="id"/>
+    <item name="szw_lightbox_save" type="id"/>
+
+    <!-- Message Composer -->
+    <item name="szw_composer_row" type="id"/>
+    <item name="szw_composer_attach" type="id"/>
+    <item name="szw_composer_input" type="id"/>
+    <item name="szw_composer_mic" type="id"/>
+    <item name="szw_composer_send" type="id"/>
+    <item name="szw_composer_preview" type="id"/>
+
+    <!-- Settings & Secondary -->
+    <item name="szw_settings_list" type="id"/>
+    <item name="szw_settings_privacy" type="id"/>
+    <item name="szw_settings_delivery" type="id"/>
+    <item name="szw_settings_media" type="id"/>
+    <item name="szw_settings_blocked" type="id"/>
+    <item name="szw_settings_lock" type="id"/>
+    <item name="szw_group_create_submit" type="id"/>
+    <item name="szw_group_error" type="id"/>
+    <item name="szw_call_hangup" type="id"/>
 </resources>

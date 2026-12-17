@@ -63,6 +63,7 @@ const CHROMIUM_ARGS = [
 const HOOKS = {
   "app-shell": { testid: "app-shell", baseline: ".app-shell" },
   "nav-rail": { testid: "nav-rail", aria: (p) => p.getByRole("navigation"), baseline: ".nav-list" },
+  "nav-calls": { testid: "nav-calls", aria: (p) => p.getByRole("button", { name: /^calls$/i }), baseline: '[data-filter="calls"]' },
   "unlock-screen": { testid: "unlock-screen", baseline: "#chat-unlock" },
   "passphrase-input": {
     aria: (p) => p.getByLabel(/device passphrase/i),
@@ -78,11 +79,12 @@ const HOOKS = {
     baseline: "#chat-reveal",
   },
   "unlock-submit": {
-    aria: (p) => p.locator("#chat-unlock-submit, [data-testid='unlock-screen'] button[type='submit']").first(),
+    testid: "unlock-submit",
+    aria: (p) => p.locator("[data-testid='unlock-screen'] button[type='submit']").first(),
     baseline: "#chat-unlock-submit",
   },
   "unlock-error": {
-    aria: (p) => p.locator("[data-testid='unlock-screen'] [role='alert'], #chat-unlock-error").first(),
+    aria: (p) => p.locator("[data-testid='unlock-screen'] [role='alert']").first(),
     baseline: "#chat-unlock-error",
   },
   "connection-settings": {
@@ -103,18 +105,30 @@ const HOOKS = {
   "chat-list": { testid: "chat-list", baseline: "#chat-contacts" },
   "chat-row": { testid: "chat-row", baseline: "#chat-contacts > button, #chat-contacts > .self-row" },
   "unread-badge": { testid: "unread-badge", baseline: ".unread-badge" },
+  "filter-unread": { testid: "filter-unread", aria: (p) => p.getByRole("button", { name: /^unread$/i }), baseline: '[data-filter="unread"]' },
   "chat-search": { testid: "chat-search", aria: (p) => p.getByPlaceholder(/search chats/i), baseline: "#chat-search" },
+  "new-chat-btn": { testid: "new-chat-btn", baseline: "#chat-new-menu summary" },
+  "scan-qr-btn": { testid: "scan-qr-btn", aria: (p) => p.getByRole("button", { name: /scan qr/i }), baseline: "#chat-scan" },
   "share-invite-panel": { testid: "share-invite-panel", baseline: "#chat-share-dialog" },
   "invite-qr": { testid: "invite-qr", baseline: "#chat-share-qr" },
   "add-contact-panel": { testid: "add-contact-panel", baseline: "#chat-pair" },
   "group-create-panel": { testid: "group-create-panel", baseline: "#chat-group-create" },
   "thread-panel": { testid: "thread-panel", baseline: "#chat-thread" },
   "thread-header": { testid: "thread-header", baseline: ".thread-header" },
+  "thread-options": { testid: "thread-options", aria: (p) => p.getByRole("button", { name: /chat options/i }), baseline: "#chat-thread-menu summary" },
+  "open-shared-media": { testid: "open-shared-media", aria: (p) => p.getByRole("button", { name: /shared media/i }), baseline: "#chat-shared" },
+  "voice-call-btn": { testid: "voice-call-btn", aria: (p) => p.getByRole("button", { name: /voice call/i }), baseline: "#chat-voice-call" },
+  "video-call-btn": { testid: "video-call-btn", aria: (p) => p.getByRole("button", { name: /video call/i }), baseline: "#chat-video-call" },
   "message-stream": { testid: "message-stream", aria: (p) => p.getByRole("log"), baseline: "#chat-log" },
   "message-item": { testid: "message-item", baseline: "#chat-log .msg" },
+  "message-body": { testid: "message-body", baseline: "#chat-log .msg .msg-text, #chat-log .msg" },
   "message-timestamp": { testid: "message-timestamp", baseline: "#chat-log .msg time" },
-  "delivery-status": { testid: "delivery-status", baseline: "#chat-log .msg .delivery" },
+  "delivery-status": { testid: "delivery-status", baseline: "#chat-log .msg .chat-receipt, #chat-log .msg .delivery" },
+  "message-actions": { testid: "message-actions", baseline: "#chat-log .msg .msg-more" },
+  "reaction-picker": { testid: "reaction-picker", baseline: "#chat-reaction-choices" },
   "message-reactions": { testid: "message-reactions", baseline: "#chat-log .reactions" },
+  "message-select-toggle": { testid: "message-select-toggle", baseline: "#chat-message-select" },
+  "multi-select-bar": { testid: "multi-select-bar" },
   "reply-quote": { testid: "reply-quote", baseline: "#chat-log .reply-quote" },
   "scroll-to-latest": {
     testid: "scroll-to-latest",
@@ -124,6 +138,7 @@ const HOOKS = {
   "blocked-banner": { testid: "blocked-banner", baseline: "#chat-blocked-banner" },
   "group-inactive-banner": { testid: "group-inactive-banner", baseline: "#chat-group-inactive" },
   "composer-form": { testid: "composer-form", baseline: "#chat-send" },
+  "composer-attach": { testid: "composer-attach", aria: (p) => p.getByRole("button", { name: /attach file/i }), baseline: "#chat-attach" },
   "composer-input": {
     testid: "composer-input",
     aria: (p) => p.getByPlaceholder(/write a message|message/i),
@@ -155,10 +170,16 @@ const HOOKS = {
   "blocked-view": { testid: "blocked-view", baseline: "#chat-blocked-dialog" },
   "shared-media-view": { testid: "shared-media-view", baseline: "#chat-library" },
   "calls-view": { testid: "calls-view", baseline: '[data-filter="calls"]' },
+  "call-row": { testid: "call-row", baseline: ".call-card" },
+  "call-card": { testid: "call-card", baseline: ".call-card" },
   "contact-profile-view": { testid: "contact-profile-view", baseline: "#chat-contact-profile-dialog" },
   "group-info-view": { testid: "group-info-view", baseline: "#chat-group-dialog" },
   "tools-view": { testid: "tools-view", baseline: "#view-send" },
-  "call-panel": { baseline: ".media-panel", aria: (p) => p.locator(".media-panel, [data-testid='call-panel']") },
+  "call-panel": {
+    testid: "call-panel",
+    aria: (p) => p.locator("dialog[open]:has([data-ui='status']), [role='dialog']:has([data-ui='status'])").first(),
+    baseline: ".media-panel",
+  },
   "call-timer": { aria: (p) => p.locator("[data-ui='timer']") },
   "call-status": { aria: (p) => p.locator("[data-ui='status']") },
   "call-primary": { aria: (p) => p.locator("[data-ui='primary']") },
@@ -182,7 +203,7 @@ async function locate(page, key, mode = "full") {
     return page.locator(def.baseline);
   }
   if (def.testid) return page.locator(`[data-testid="${def.testid}"]`);
-  return def.aria ? def.aria(page) : page.locator(def.baseline);
+  return def.aria ? def.aria(page) : page.locator('[data-testid="__missing_full_hook__"]');
 }
 
 class TestCluster {
@@ -213,19 +234,29 @@ class TestCluster {
 
     const url = await new Promise((resolve, reject) => {
       let buf = "";
-      const timer = setTimeout(() => reject(new Error(`Timeout waiting for ${name} syzweft-desktop stdout`)), 20000);
-      child.stdout.on("data", (chunk) => {
+      const cleanupListeners = () => {
+        clearTimeout(timer);
+        child.stdout.off("data", onData);
+        child.off("exit", onExit);
+      };
+      const onData = (chunk) => {
         buf += chunk.toString("utf8");
         const m = buf.match(/listening on (http:\/\/127\.0\.0\.1:\d+\/)/);
         if (m) {
-          clearTimeout(timer);
+          cleanupListeners();
           resolve(m[1]);
         }
-      });
-      child.once("exit", (code) => {
-        clearTimeout(timer);
-        reject(new Error(`${name} syzweft-desktop exited prematurely (${code})`));
-      });
+      };
+      const onExit = (code, sig) => {
+        cleanupListeners();
+        reject(new Error(`${name} syzweft-desktop exited prematurely (code=${code}, sig=${sig})`));
+      };
+      const timer = setTimeout(() => {
+        cleanupListeners();
+        reject(new Error(`Timeout waiting for ${name} syzweft-desktop stdout`));
+      }, 20000);
+      child.stdout.on("data", onData);
+      child.once("exit", onExit);
     });
 
     const context = await this.browser.newContext({ viewport, colorScheme });
@@ -239,7 +270,7 @@ class TestCluster {
     await page.goto(url, { waitUntil: "domcontentloaded" });
     const token = await page.evaluate(() => (typeof TOKEN === "string" ? TOKEN : null)).catch(() => null);
 
-    return { name, stateDir, url, token, child, context, page };
+    return { name, stateDir, url, token, child, context, page, viewport };
   }
 
   async restartPeer(peer, opts = {}) {
@@ -255,18 +286,33 @@ class TestCluster {
     this.children.push(child);
     const url = await new Promise((resolve, reject) => {
       let buf = "";
-      const timer = setTimeout(() => reject(new Error(`Timeout restarting ${peer.name}`)), 20000);
-      child.stdout.on("data", (chunk) => {
+      const cleanupListeners = () => {
+        clearTimeout(timer);
+        child.stdout.off("data", onData);
+        child.off("exit", onExit);
+      };
+      const onData = (chunk) => {
         buf += chunk.toString("utf8");
         const m = buf.match(/listening on (http:\/\/127\.0\.0\.1:\d+\/)/);
         if (m) {
-          clearTimeout(timer);
+          cleanupListeners();
           resolve(m[1]);
         }
-      });
+      };
+      const onExit = (code, sig) => {
+        cleanupListeners();
+        reject(new Error(`${peer.name} syzweft-desktop exited prematurely during restart (code=${code}, sig=${sig})`));
+      };
+      const timer = setTimeout(() => {
+        cleanupListeners();
+        reject(new Error(`Timeout restarting ${peer.name}`));
+      }, 20000);
+      child.stdout.on("data", onData);
+      child.once("exit", onExit);
     });
+    const vp = opts.viewport || peer.viewport || { width: 1280, height: 800 };
     const context = await this.browser.newContext({
-      viewport: opts.viewport || peer.context?._options?.viewport || { width: 1280, height: 800 },
+      viewport: vp,
       colorScheme: opts.colorScheme || "dark",
     });
     this.contexts.push(context);
@@ -280,6 +326,7 @@ class TestCluster {
     peer.child = child;
     peer.context = context;
     peer.page = page;
+    peer.viewport = vp;
     return peer;
   }
 
@@ -360,13 +407,6 @@ class TestCluster {
       label: bobLabelForAlice,
     });
     assert.equal(pairRes.status, 200, `pair failed: ${JSON.stringify(pairRes)}`);
-    if (aliceLabelForBob) {
-      await this.apiCall(alice, "/api/chat", {
-        action: "rename",
-        peer: pairRes.data.peer,
-        label: aliceLabelForBob,
-      });
-    }
     // Wait until both snapshots reflect each other
     const deadline = Date.now() + 15000;
     let aliceSnap, bobSnap;
@@ -376,6 +416,14 @@ class TestCluster {
       const aHasB = aliceSnap.contacts?.some((c) => c.id === bobSnap.device_id);
       const bHasA = bobSnap.contacts?.some((c) => c.id === aliceSnap.device_id);
       if (aHasB && bHasA) {
+        if (aliceLabelForBob) {
+          const renRes = await this.apiCall(alice, "/api/chat", {
+            action: "rename",
+            peer: bobSnap.device_id,
+            label: aliceLabelForBob,
+          });
+          assert.equal(renRes.status, 200, `rename failed: ${JSON.stringify(renRes)}`);
+        }
         await alice.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
         await bob.page.evaluate(() => typeof refreshChat === "function" && refreshChat()).catch(() => {});
         return { link, aliceId: aliceSnap.device_id, bobId: bobSnap.device_id };
@@ -458,12 +506,17 @@ class TestCluster {
   }
 }
 
+function hexId(tag) {
+  return require("crypto").createHash("sha256").update(String(tag)).digest("hex").slice(0, 32);
+}
+
 module.exports = {
   REPO_ROOT,
   CHROMIUM_ARGS,
   HOOKS,
   TestCluster,
   locate,
+  hexId,
   resolvePlaywright,
   resolveChromium,
   resolveDesktopBinary,

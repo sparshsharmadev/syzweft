@@ -74,7 +74,7 @@ public final class SendFileActivity extends Activity {
         super.onCreate(state);
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(getColor(R.color.chat_background));
+        scroll.setBackgroundColor(SyzweftDesign.BG_AMOLED);
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setPadding(dp(16), dp(14), dp(16), dp(28));
@@ -95,11 +95,16 @@ public final class SendFileActivity extends Activity {
         titleView.setLetterSpacing(-0.03f);
         label(titleCol, "Direct P2P file transfers & vault keys", 12, false, true);
 
-        Button messagesBtn = compactButton(topBar, "← Chats", false, () -> {
+        Button messagesBtn = compactButton(topBar, "Chats", false, () -> {
             Intent chat = new Intent(this, ChatActivity.class);
             chat.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(chat);
         });
+        android.graphics.drawable.Drawable backIcon = SyzweftDesign.icon(
+            this, R.drawable.chat_back, SyzweftDesign.TEXT_PRIMARY);
+        backIcon.setBounds(0, 0, dp(16), dp(16));
+        messagesBtn.setCompoundDrawables(backIcon, null, null, null);
+        messagesBtn.setCompoundDrawablePadding(dp(6));
         messagesBtn.setMinHeight(dp(40));
 
         // Vault Unlock & Identity card
@@ -153,8 +158,8 @@ public final class SendFileActivity extends Activity {
         // Segmented navigation tabs: Send | Receive | Outbox
         LinearLayout tabTrack = new LinearLayout(this);
         tabTrack.setOrientation(LinearLayout.HORIZONTAL);
-        tabTrack.setPadding(dp(3), dp(3), dp(3), dp(3));
-        tabTrack.setBackground(bordered(getColor(R.color.chat_surface), getColor(R.color.chat_divider), 12));
+        tabTrack.setPadding(dp(4), dp(4), dp(4), dp(4));
+        tabTrack.setBackground(SyzweftDesign.surface(this, SyzweftDesign.SURFACE_SUBTLE, SyzweftDesign.RADIUS_MD));
         LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(-1, -2);
         trackLp.setMargins(0, dp(8), 0, dp(12));
         screen.addView(tabTrack, trackLp);
@@ -191,7 +196,7 @@ public final class SendFileActivity extends Activity {
         fileCard.setOrientation(LinearLayout.HORIZONTAL);
         fileCard.setGravity(Gravity.CENTER_VERTICAL);
         fileCard.setPadding(dp(12), dp(10), dp(12), dp(10));
-        fileCard.setBackground(bordered(getColor(R.color.chat_field), getColor(R.color.chat_divider), 12));
+        fileCard.setBackground(SyzweftDesign.surface(this, SyzweftDesign.SURFACE_ELEVATED, 12));
         LinearLayout.LayoutParams fcLp = new LinearLayout.LayoutParams(-1, -2);
         fcLp.setMargins(0, dp(12), 0, dp(8));
         sendPane.addView(fileCard, fcLp);
@@ -242,7 +247,7 @@ public final class SendFileActivity extends Activity {
 
         rxInviteBox = col(receivePane, marginTop(10));
         rxInviteBox.setPadding(dp(12), dp(10), dp(12), dp(10));
-        rxInviteBox.setBackground(bordered(getColor(R.color.chat_field), getColor(R.color.chat_divider), 12));
+        rxInviteBox.setBackground(SyzweftDesign.surface(this, SyzweftDesign.SURFACE_ELEVATED, 12));
         rxInviteView = label(rxInviteBox, "Invitation JSON will appear here.", 11, false, true);
         rxInviteView.setTypeface(Typeface.MONOSPACE);
         rxInviteView.setTextIsSelectable(true);
@@ -253,7 +258,7 @@ public final class SendFileActivity extends Activity {
         rxCopyInvite = rowButton(rxInviteActions, "Copy invite", false, this::copyInvite, true);
         rxSaveInvite = rowButton(rxInviteActions, "Save invite.json", false, this::saveInviteFile, false);
 
-        receivePane.addView(ChatChrome.divider(this), marginTop(12));
+        receivePane.addView(SyzweftDesign.hairline(this), marginTop(12));
         rxSavedView = label(receivePane, "No sealed file received yet.", 13, true, true);
         rxSavedView.setPadding(0, dp(10), 0, dp(4));
         expPassphrase = field(receivePane, "Passphrase to decrypt sealed file",
@@ -285,7 +290,7 @@ public final class SendFileActivity extends Activity {
             .setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         outboxRefresh = compactButton(outHead, "Refresh", false, this::refreshOutbox);
         outboxList = col(outboxPane, marginTop(8));
-        outboxPane.addView(ChatChrome.divider(this), marginTop(12));
+        outboxPane.addView(SyzweftDesign.hairline(this), marginTop(12));
         label(outboxPane, "Retry queued transfer", 14, true, false).setPadding(0, dp(10), 0, dp(2));
         retryJobId = field(outboxPane, "Job ID (job-...)",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 64, false);
@@ -347,11 +352,11 @@ public final class SendFileActivity extends Activity {
     }
 
     private void styleTab(Button btn, boolean active) {
-        btn.setTextColor(getColor(active ? R.color.chat_ink : R.color.chat_muted));
-        btn.setTypeface(active ? ChatChrome.SEMIBOLD : ChatChrome.MEDIUM);
+        btn.setTextColor(active ? SyzweftDesign.TEXT_PRIMARY : SyzweftDesign.TEXT_SECONDARY);
+        btn.setTypeface(active ? SyzweftDesign.SEMIBOLD : SyzweftDesign.MEDIUM);
         btn.setBackground(active
-            ? bordered(getColor(R.color.chat_elevated), getColor(R.color.chat_divider), 9)
-            : bordered(Color.TRANSPARENT, Color.TRANSPARENT, 9));
+            ? SyzweftDesign.surface(this, SyzweftDesign.SURFACE_ELEVATED, 9)
+            : null);
     }
 
     private void prepare() {
@@ -536,7 +541,7 @@ public final class SendFileActivity extends Activity {
         for (int i = 0; i < arr.length(); i++) {
             JSONObject obj = arr.optJSONObject(i);
             if (obj == null) continue;
-            if (i > 0) outboxList.addView(ChatChrome.divider(this));
+            if (i > 0) outboxList.addView(SyzweftDesign.hairline(this));
             String id = obj.optString("id");
             boolean done = obj.optBoolean("delivered");
             String to = obj.optString("to");
@@ -767,7 +772,9 @@ public final class SendFileActivity extends Activity {
     }
 
     private LinearLayout card(LinearLayout parent) {
-        LinearLayout box = ChatChrome.card(this, 16);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(SyzweftDesign.surface(this, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_LG));
         box.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(12);
@@ -799,10 +806,9 @@ public final class SendFileActivity extends Activity {
     private TextView badge(LinearLayout parent, String txt, boolean accent) {
         TextView tv = new TextView(this);
         tv.setText(txt);
-        tv.setTextSize(11);
-        tv.setTypeface(ChatChrome.BOLD);
-        tv.setTextColor(getColor(accent ? R.color.chat_accent : R.color.chat_muted));
-        tv.setBackground(bordered(getColor(R.color.chat_field), getColor(R.color.chat_divider), 99));
+        SyzweftDesign.applyText(tv, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
+            accent ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.TEXT_SECONDARY, false);
+        tv.setBackground(SyzweftDesign.surface(this, accent ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED, 8));
         tv.setPadding(dp(10), dp(4), dp(10), dp(4));
         parent.addView(tv);
         return tv;
@@ -812,8 +818,8 @@ public final class SendFileActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setTypeface(bold ? ChatChrome.SEMIBOLD : Typeface.DEFAULT);
-        view.setTextColor(getColor(muted ? R.color.chat_muted : R.color.chat_ink));
+        view.setTypeface(bold ? SyzweftDesign.SEMIBOLD : SyzweftDesign.REGULAR);
+        view.setTextColor(muted ? SyzweftDesign.TEXT_SECONDARY : SyzweftDesign.TEXT_PRIMARY);
         parent.addView(view);
         return view;
     }
@@ -826,9 +832,10 @@ public final class SendFileActivity extends Activity {
         input.setMaxLines(multiline ? 3 : 1);
         input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(max) });
         input.setTextSize(14);
-        input.setTextColor(getColor(R.color.chat_ink));
-        input.setHintTextColor(getColor(R.color.chat_muted));
-        input.setBackground(bordered(getColor(R.color.chat_field), getColor(R.color.chat_divider), 10));
+        input.setTypeface(SyzweftDesign.REGULAR);
+        input.setTextColor(SyzweftDesign.TEXT_PRIMARY);
+        input.setHintTextColor(SyzweftDesign.TEXT_TERTIARY);
+        input.setBackground(SyzweftDesign.surface(this, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_SM));
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
         input.setMinHeight(dp(44));
         if (parent != null) {
@@ -845,9 +852,10 @@ public final class SendFileActivity extends Activity {
         p.setAllCaps(false);
         p.setStateListAnimator(null);
         p.setTextSize(11);
-        p.setTypeface(ChatChrome.MEDIUM);
-        p.setTextColor(getColor(R.color.chat_ink));
-        p.setBackground(bordered(getColor(R.color.chat_field), getColor(R.color.chat_divider), 8));
+        p.setTypeface(SyzweftDesign.MEDIUM);
+        p.setTextColor(SyzweftDesign.TEXT_PRIMARY);
+        p.setBackground(SyzweftDesign.pressable(this, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_XS, false));
+        SpringEngine.attachPress(p);
         p.setMinWidth(0);
         p.setMinimumWidth(0);
         p.setMinHeight(dp(28));
@@ -881,17 +889,18 @@ public final class SendFileActivity extends Activity {
         b.setAllCaps(false);
         b.setStateListAnimator(null);
         b.setTextSize(13);
-        b.setTypeface(primary ? ChatChrome.BOLD : ChatChrome.MEDIUM);
-        b.setTextColor(getColor(primary ? R.color.chat_on_primary : R.color.chat_ink));
+        b.setTypeface(primary ? SyzweftDesign.SEMIBOLD : SyzweftDesign.MEDIUM);
+        b.setTextColor(primary ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_PRIMARY);
         b.setBackground(primary
-            ? ChatChrome.weightedPill(this, getColor(R.color.chat_primary), 0, 10, true)
-            : ChatChrome.weightedPill(this, getColor(R.color.chat_field), getColor(R.color.chat_divider), 10, false));
+            ? SyzweftDesign.pressable(this, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_MD, true)
+            : SyzweftDesign.pressable(this, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_MD, false));
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setMinHeight(dp(40));
         b.setMinimumHeight(dp(40));
         b.setPadding(dp(12), dp(6), dp(12), dp(6));
         b.setOnClickListener(v -> action.run());
+        SpringEngine.attachPress(b);
         parent.addView(b);
         return b;
     }
