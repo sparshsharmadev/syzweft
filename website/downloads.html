@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Downloads | Syzweft</title>
-  <meta name="description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta name="description" content="Private chats, calls, and resumable file sharing across your devices. Your chat history stays local." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Downloads | Syzweft v0.30" />
-  <meta property="og:description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:title" content="Downloads | Syzweft v0.39" />
+  <meta property="og:description" content="Private chats, calls, and resumable file sharing across your devices. Your chat history stays local." />
   <meta property="og:image" content="assets/og-preview.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="820" />
-  <meta property="og:image:alt" content="Syzweft preview for Android and Linux" />
+  <meta property="og:image:alt" content="Syzweft messenger preview" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#000000" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,58 +30,81 @@
     <main>
       <section class="section-void">
         <div class="container">
-          <span class="kicker-amber">v0.30 · Preview</span>
+          <span class="kicker-amber">v0.39 · Public preview</span>
           <h1 class="heading-sm">Download Syzweft</h1>
-          <p class="body-mist">Android and Linux builds are available here.</p>
+          <p class="body-mist">Try it on Android or Linux. Windows and Mac are experimental. iOS is in development.</p>
           <div class="release-grid">
             <article class="release-card" id="android">
-              <span class="release-meta">APK · 15 MiB · arm64-v8a</span>
+              <span class="release-meta">APK · ARM64 · 23.2 MiB</span>
               <h2 class="heading-2xs">Android</h2>
-              <p>Android 12 or newer on a 64-bit ARM device. Install the signed debug APK as an app update or a fresh install.</p>
+              <p>Android 12 or later. Open the test-signed APK with Android’s package installer. Allow notifications for messages and calls.</p>
               <div class="release-hash-row">
-                <code title="4685d7b9871e70e0d123d7d62e188a5ee0c92e0da51519792e6e906d1171b835">sha256: 4685d7b9…1171b835</code>
-                <button class="copy-link" type="button" data-copy-value="4685d7b9871e70e0d123d7d62e188a5ee0c92e0da51519792e6e906d1171b835">Copy</button>
+                <code title="c85ef7196e0b76bc82efd8b279b75fdadceb97b91e962c4304aae0c36b51569f">SHA-256 c85ef719…6b51569f</code>
+                <button class="copy-link" type="button" aria-label="Copy Android checksum" data-copy-value="c85ef7196e0b76bc82efd8b279b75fdadceb97b91e962c4304aae0c36b51569f">Copy</button>
               </div>
               <div class="release-card-actions">
-                <a class="btn-pill" href="releases/Syzweft-0.30-Android-arm64-debug.apk" download>Download APK</a>
+                <a class="btn-pill" href="https://github.com/sparshsharmadev/syzweft/releases/download/v0.39.0/Syzweft-0.39-Preview-arm64.apk">Download APK</a>
               </div>
             </article>
             <article class="release-card" id="linux">
-              <span class="release-meta">TAR.GZ · 24 MiB · x86_64</span>
+              <span class="release-meta">TAR.GZ · x86-64 · 22.8 MiB</span>
               <h2 class="heading-2xs">Linux</h2>
-              <p>x86-64 Linux with glibc 2.39 or newer. Extract the bundle and run <code>./start-syzweft</code>. The desktop opens in your browser.</p>
+              <p>Use glibc 2.39 or newer, Python 3 and Chrome, Chromium or Brave. Extract the folder and run <code>./launch</code>.</p>
               <div class="release-hash-row">
-                <code title="962d651af08ef17abcfd8959192796bfcd2a7c90272e24809a8f3e2080ed9747">sha256: 962d651a…80ed9747</code>
-                <button class="copy-link" type="button" data-copy-value="962d651af08ef17abcfd8959192796bfcd2a7c90272e24809a8f3e2080ed9747">Copy</button>
+                <code title="5004cbfecbd239572ce8f4b91c03d9283bca6a0f058d779c76816e65b0157c2f">SHA-256 5004cbfe…b0157c2f</code>
+                <button class="copy-link" type="button" aria-label="Copy Linux checksum" data-copy-value="5004cbfecbd239572ce8f4b91c03d9283bca6a0f058d779c76816e65b0157c2f">Copy</button>
               </div>
               <div class="release-card-actions">
-                <a class="btn-pill" href="releases/Syzweft-0.30-Linux-x86_64.tar.gz" download>Download Linux bundle</a>
+                <a class="btn-pill" href="https://github.com/sparshsharmadev/syzweft/releases/download/v0.39.0/Syzweft-0.39-Preview-Linux-x86_64.tar.gz">Download for Linux</a>
+              </div>
+            </article>
+            <article class="release-card" id="windows">
+              <span class="release-meta">ZIP · x64 · 76.6 MiB</span>
+              <h2 class="heading-2xs">Windows</h2>
+              <p>Extract the full folder and open <code>Syzweft.exe</code>. Requires Edge WebView2. This experimental build is unsigned.</p>
+              <div class="release-hash-row">
+                <code title="e852cc867584c80316114aea8fe55c8700502798f0648a008aaef8a95cf9d7da">SHA-256 e852cc86…5cf9d7da</code>
+                <button class="copy-link" type="button" aria-label="Copy Windows checksum" data-copy-value="e852cc867584c80316114aea8fe55c8700502798f0648a008aaef8a95cf9d7da">Copy</button>
+              </div>
+              <div class="release-card-actions">
+                <a class="btn-pill" href="https://github.com/sparshsharmadev/syzweft/releases/download/v0.39.0/Syzweft-0.39-Preview-Windows-x64.zip">Download for Windows</a>
+              </div>
+            </article>
+            <article class="release-card" id="macos">
+              <span class="release-meta">ZIP · Apple silicon · 18.9 MiB</span>
+              <h2 class="heading-2xs">macOS</h2>
+              <p>macOS 14 or later. Extract and open Syzweft.app. This experimental build is ad hoc signed. macOS may block it because it lacks notarization.</p>
+              <div class="release-hash-row">
+                <code title="915ec0f0da944d4eca9790a4432fdcf033e6db60843e61e1be7b05a2824949a4">SHA-256 915ec0f0…824949a4</code>
+                <button class="copy-link" type="button" aria-label="Copy macOS checksum" data-copy-value="915ec0f0da944d4eca9790a4432fdcf033e6db60843e61e1be7b05a2824949a4">Copy</button>
+              </div>
+              <div class="release-card-actions">
+                <a class="btn-pill" href="https://github.com/sparshsharmadev/syzweft/releases/download/v0.39.0/Syzweft-0.39-Preview-macOS-arm64.zip">Download for Mac</a>
+              </div>
+            </article>
+            <article class="release-card" id="ios">
+              <span class="release-meta">Developer preview</span>
+              <h2 class="heading-2xs">iOS</h2>
+              <p>The iPhone app is in development. The Swift source and build instructions are available for developers with Xcode.</p>
+              <div class="release-card-actions">
+                <a class="ghost-link" href="https://github.com/sparshsharmadev/syzweft/blob/v0.39.0/packaging/Desktop.md">Build instructions</a>
               </div>
             </article>
             <article class="release-card" id="source">
-              <span class="release-meta">TAR.GZ · 643 KiB · Rust 1.99</span>
-              <h2 class="heading-2xs">Source</h2>
-              <p>Rust core, Linux desktop, Android app, tests, and local website files. Build with Rust 1.99 and the locked dependencies.</p>
-              <div class="release-hash-row">
-                <code title="afdc19ea3f4be27b933353ac66171bb73ca846cc81f6459be4368d100546a48f">sha256: afdc19ea…0546a48f</code>
-                <button class="copy-link" type="button" data-copy-value="afdc19ea3f4be27b933353ac66171bb73ca846cc81f6459be4368d100546a48f">Copy</button>
-              </div>
+              <span class="release-meta">Apache-2.0 · Rust</span>
+              <h2 class="heading-2xs">Source code</h2>
+              <p>Inspect the code behind this release, build the apps yourself or report an issue with your device and app version.</p>
               <div class="release-card-actions">
-                <a class="ghost-link" href="releases/Syzweft-0.30-source.tar.gz" download>Download source</a>
+                <a class="btn-pill" href="https://github.com/sparshsharmadev/syzweft/tree/v0.39.0">View on GitHub</a>
+                <a class="ghost-link" href="https://github.com/sparshsharmadev/syzweft/issues">Report a bug</a>
               </div>
             </article>
           </div>
-          <p class="release-note">The Linux bundle includes the CLI. A Chromium-family browser is recommended for calls, and Zenity or KDialog supplies file selection. iOS, Windows, and macOS packages are unavailable in this preview.</p>
-          <div class="code-block">
-            <div class="code-meta">
-              <span>Verify checksums locally</span>
-              <button class="copy-link" type="button" data-copy-btn>Copy</button>
-            </div>
-            <pre>sha256sum -c SHA256SUMS.txt --ignore-missing</pre>
-          </div>
+          <p class="release-note">This preview uses a shared service with limited capacity. Keep your password and passkey safe. Export an encrypted backup before you uninstall or clear app data.</p>
           <div class="cta-row">
-            <a class="ghost-link" href="releases/SHA256SUMS.txt">SHA-256 checksums</a>
-            <a class="ghost-link" href="docs.html#quickstart">Setup guide</a>
+            <a class="ghost-link" href="docs.html#quickstart">Get started</a>
+            <a class="ghost-link" href="https://github.com/sparshsharmadev/syzweft/releases/download/v0.39.0/Syzweft-0.39-SHA256SUMS.txt">SHA-256 checksums</a>
+            <a class="ghost-link" href="https://github.com/sparshsharmadev/syzweft/releases/tag/v0.39.0">Release notes</a>
           </div>
         </div>
       </section>

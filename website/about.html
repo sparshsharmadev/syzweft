@@ -4,15 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>About | Syzweft</title>
-  <meta name="description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta name="description" content="Private chats, calls, and resumable file sharing across your devices. Your chat history stays local." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="About | Syzweft v0.30" />
-  <meta property="og:description" content="Private chats, calls, and resumable file sharing for Android and Linux. Your devices hold the history." />
+  <meta property="og:title" content="About | Syzweft v0.39" />
+  <meta property="og:description" content="Private chats, calls, and resumable file sharing across your devices. Your chat history stays local." />
   <meta property="og:image" content="assets/og-preview.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="820" />
-  <meta property="og:image:alt" content="Syzweft preview for Android and Linux" />
+  <meta property="og:image:alt" content="Syzweft messenger preview" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#000000" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -38,12 +38,12 @@
             <p>A shared Rust core handles encrypted storage, identity, verified file checkpoints, and authenticated Iroh/QUIC connections. The Android app uses native views and WebRTC for media. The Linux app runs locally and opens a browser window.</p>
           </section>
           <section id="roadmap"><h2>Current scope</h2>
-            <p>v0.30 ships Android and Linux previews with DMs, groups, search, resumable transfers, calls, and Android chat migration. The project still needs physical device coverage, an independent security review, and broader platform distribution.</p>
+            <p>v0.39 is a public preview. Android and Linux are the main test platforms. Windows and macOS use native windows around the shared chat interface. iOS is in development. Independent security review and broader device testing are still ahead.</p>
           </section>
           <section id="faq"><h2>What happens when someone is offline?</h2>
-            <p>The sender’s device keeps the pending message. It retries once both devices are reachable. A relay can carry live traffic when direct connectivity fails, but there is no cloud inbox.</p>
+            <p>The account service temporarily queues encrypted direct messages and files. Once the service accepts the upload, the sender can disconnect. Direct-only transfers need both devices online.</p>
           </section>
-          <div class="cta-row"><a class="btn-pill" href="downloads.html">Get Syzweft</a><a class="ghost-link" href="releases/technical-report.md">Technical report</a></div>
+          <div class="cta-row"><a class="btn-pill" href="downloads.html">Get Syzweft</a><a class="ghost-link" href="https://github.com/sparshsharmadev/syzweft/blob/v0.39.0/docs/technical-report.md">Technical report</a></div>
         </div>
       </section>
     </main>

@@ -1,8 +1,30 @@
 # Syzweft
 
-Syzweft is an open-source messenger for Android and Linux. Chat history
-lives on your devices. The hosted account service can temporarily queue
-encrypted one-to-one texts, photos, videos and files when the recipient is offline.
+[Download the public preview](https://syzweft.web.app/downloads.html) · [Release files](https://github.com/sparshsharmadev/syzweft/releases/tag/v0.39.0) · [Guide](https://syzweft.web.app/docs.html)
+
+Syzweft is an open-source messenger. Chat history lives on your devices.
+The account service temporarily queues encrypted one-to-one texts, photos,
+videos and files for offline recipients. Shared service quotas apply.
+
+## Get Syzweft 0.39
+
+| Platform | Preview | How to open |
+| --- | --- | --- |
+| Android 12+, ARM64 | Test-signed APK | Install with Android’s package installer |
+| Linux x86-64 | Portable tarball | Extract, then run `./launch` with Python 3 and Chromium, Chrome or Brave |
+| Windows x64 | Experimental WinForms + WebView2 | Extract the entire ZIP and open `Syzweft.exe` |
+| macOS 14+, Apple silicon | Experimental SwiftUI + WebKit | Extract and open `Syzweft.app` |
+| iOS 17+ | SwiftUI + WebKit development build | Use Xcode Simulator on Apple silicon. No App Store or TestFlight release |
+
+Windows is unsigned and macOS is ad hoc signed without notarization. OS policies can block these builds.
+Check the [SHA-256 manifest](https://github.com/sparshsharmadev/syzweft/releases/download/v0.39.0/Syzweft-0.39-SHA256SUMS.txt) before installation.
+The preview has limited device coverage and no independent security audit. Avoid sensitive use.
+
+Choose **Sign up** with a username and a unique password of at least 15 characters.
+Register and confirm a passkey in the browser. Paste the one-time code into Syzweft within three minutes.
+Save both credentials. There is no reset. Existing accounts can opt in from **Account & backups**.
+Exact username search is enabled by default. Change it in **Privacy**.
+For the first sync, keep both devices open and online. Export an encrypted backup before clearing your last installation.
 
 ## Desktop and Android development preview
 
@@ -34,22 +56,6 @@ With Playwright and Chromium installed, `node tests/desktop.cjs` exercises
 two temporary profiles using direct connections. Set `CHROMIUM` to override
 the browser executable.
 
-## Get Syzweft v0.30
-
-| Platform | Download | Requirements |
-| --- | --- | --- |
-| Android | [Signed ARM64 preview APK](website/releases/Syzweft-0.30-Android-arm64-debug.apk) | Android 12 or newer and a 64-bit ARM device. Install as an APK. |
-| Linux | [Portable desktop and CLI bundle](website/releases/Syzweft-0.30-Linux-x86_64.tar.gz) | x86-64 Linux with glibc 2.39 or newer. A Chromium-family browser is recommended. Install Zenity or KDialog for native file selection. |
-| Source | [v0.30 source archive](website/releases/Syzweft-0.30-source.tar.gz) | Rust 1.99 for the locked build. |
-
-Verify downloads against the [SHA-256 manifest](website/releases/SHA256SUMS.txt).
-On Linux, extract the bundle and run `./start-syzweft`. It keeps your device data
-in `${XDG_DATA_HOME:-$HOME/.local/share}/syzweft`. To open an existing desktop
-profile, run `./start-syzweft --state /path/to/existing/state`. Desktop and CLI
-development builds still accept their original state paths.
-
-[Website](website/index.html) · [User guide](website/docs.html) · [Technical report](docs/technical-report.md)
-
 ## Start a conversation
 
 In Internet mode, search for an exact **@username** and tap **Message**.
@@ -57,9 +63,7 @@ For a recipient with a registered mailbox, one check on the sending device
 means you can disconnect. The recipient has up to seven days to pick up
 the text. [See offline delivery](docs/account-backups.md#sending-while-someone-is-offline).
 
-Run `cargo run --locked --bin syzweft-desktop` on Fedora, or open the v0.30 Android
-debug app. Each person chooses a passphrase on first use and uses it to unlock Chats later. Choose
-**New chat → Invite someone** to show a QR code or send a single-use link to someone you trust. On
+For private invitations, choose **New chat → Invite someone** to show a QR code or send a single-use link to someone you trust. On
 Android, use **New chat → Add contact → Scan QR**, or tap the link where `syzweft://` URLs
 are clickable. Confirm the contact to connect. Both apps also accept pasted
 links or older invite codes under **New chat → Add contact**. Keep the sending device
@@ -190,7 +194,7 @@ saved or exported by recipients remain under their control.
 
 ## Move chats to a new Android phone
 
-1. On the new phone, install Syzweft v0.30 and choose **Move chats** before
+1. On the new phone, install Syzweft and choose **Move chats** before
    unlocking or creating a device identity. Enter the old phone’s passphrase.
 2. On the old phone, choose **Move chats** on the unlock screen or in app options.
    Scan the new phone’s QR code and confirm the old passphrase.
@@ -231,14 +235,6 @@ the live encrypted media through its existing Internet relay path. The local
 call gateway is scoped to the active participants and stores no media. Use
 the current preview on both ends for the automatic fallback. Keep the call screen open on
 Android during a call. Missed live invitations expire.
-
-## Preview scope
-
-This is the signed Android debug build and the Fedora-built Linux preview.
-The build and automated chat workflows have been exercised. Physical Android
-background delivery, live calls, and two-phone migration still need current
-release validation. Store distribution, native iOS, Windows and macOS packages,
-and independent security review remain open.
 
 ## Run the prototype
 

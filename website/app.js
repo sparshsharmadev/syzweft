@@ -71,7 +71,10 @@
             <ul>
               <li><a href="downloads.html#android">Android</a></li>
               <li><a href="downloads.html#linux">Linux portable</a></li>
-              <li><a href="downloads.html#source">Source &amp; Cargo CLI</a></li>
+              <li><a href="downloads.html#windows">Windows</a></li>
+              <li><a href="downloads.html#macos">macOS</a></li>
+              <li><a href="downloads.html#ios">iOS development</a></li>
+              <li><a href="downloads.html#source">Source on GitHub</a></li>
             </ul>
           </div>
           <div class="footer-col">
@@ -80,7 +83,7 @@
               <li><a href="docs.html#protocol">Wire Spec v2</a></li>
               <li><a href="docs.html#hardware">Hardware Signing</a></li>
               <li><a href="docs.html#privacy">Privacy Model</a></li>
-              <li><a href="releases/technical-report.md">Technical Report</a></li>
+              <li><a href="https://github.com/sparshsharmadev/syzweft/blob/v0.39.0/docs/technical-report.md">Technical Report</a></li>
               <li><a href="downloads.html#source">Source and Build Instructions</a></li>
             </ul>
           </div>
@@ -92,7 +95,7 @@
               <li><a href="about.html#stack">Architecture Stack</a></li>
               <li><a href="about.html#faq">FAQ</a></li>
               <li><a href="brand.html">Brand &amp; IP</a></li>
-              <li><a href="releases/README.md">README</a></li>
+              <li><a href="https://github.com/sparshsharmadev/syzweft/tree/v0.39.0#readme">README</a></li>
               <li><a href="releases/LICENSE.txt">Apache-2.0 License</a></li>
             </ul>
           </div>
@@ -102,7 +105,7 @@
             <img class="brand-logo" src="assets/syzweft-logo-white.svg" alt="Syzweft" />
           </a>
           <div class="footer-meta" style="display: flex; align-items: center; gap: 24px;">
-            <span>v0.30 Preview · Apache-2.0</span>
+            <span>v0.39 Preview · Apache-2.0</span>
             <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle theme"></button>
           </div>
         </div>
@@ -132,7 +135,7 @@
     { label: "Wire Protocol (syzweft/transfer/2)", tag: "docs · #protocol", href: "docs.html#protocol" },
     { label: "Move Chats Between Android Phones", tag: "docs · #migration", href: "docs.html#migration" },
     { label: "Privacy & Threat Model", tag: "docs · #privacy", href: "docs.html#privacy" },
-    { label: "Downloads — Android and Linux", tag: "downloads", href: "downloads.html" },
+    { label: "Downloads — All platforms", tag: "downloads", href: "downloads.html" },
     { label: "About — Etymology, Stack & Roadmap", tag: "about", href: "about.html" },
     { label: "Intellectual Property & Brand Guidelines", tag: "brand · #ip", href: "brand.html" },
     { label: "Brand Motion Reveal & SVG Downloads", tag: "brand · #marks", href: "brand.html#marks" },
@@ -542,10 +545,10 @@
         telemetry: "PATH: DIRECT UDP  ·  HANDSHAKE: X25519MLKEM768  ·  OFFLINE: ENCRYPTED OUTBOX",
       },
       outbox: {
-        kicker: "Queued on your device",
-        title: "Send when they’re reachable.",
-        body: "Your device keeps the pending message encrypted and retries when both sides are reachable.",
-        telemetry: "Local outbox · No cloud inbox",
+        kicker: "Offline delivery",
+        title: "Send now. Read later.",
+        body: "A temporary encrypted inbox lets registered users collect direct messages even after the sender goes offline. Direct-only chats retry from your device.",
+        telemetry: "Encrypted inbox · Up to 7 days",
       },
       relay: {
         kicker: "Live relay fallback",

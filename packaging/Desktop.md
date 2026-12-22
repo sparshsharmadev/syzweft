@@ -1,27 +1,50 @@
-# Syzweft desktop preview
+# Syzweft native previews
 
 Extract the archive first. Keep one running copy per profile.
 
 | System | Open | Default profile |
 | --- | --- | --- |
-| Windows | syzweft-desktop.exe | %LOCALAPPDATA%\Syzweft |
-| macOS | Syzweft.app | ~/Library/Application Support/Syzweft |
-| Linux | ./start-syzweft | $XDG_DATA_HOME/syzweft or ~/.local/share/syzweft |
+| Windows x64 | Syzweft.exe | %LOCALAPPDATA%\Syzweft |
+| macOS 14+ on Apple silicon | Syzweft.app | ~/Library/Application Support/Syzweft |
+| Linux x86-64 | ./launch | $XDG_DATA_HOME/syzweft or ~/.local/share/syzweft |
+| iOS 17+ Simulator on Apple silicon | Drag the extracted Syzweft.app to the running simulator | Application Support in the simulator container |
 
-A local process serves the interface on a random loopback port. It opens a
-Chromium app window where available, or your default browser. Keep the process
-running for delivery. Closing the window alone can leave chats unlocked.
-Use **Lock** before closing. To stop the process, use Ctrl+C in its terminal
-or quit syzweft-desktop in the system process manager.
+Windows runs a WinForms window with Edge WebView2. macOS uses SwiftUI and WebKit.
+Both clients start a bundled Rust process on a random loopback port. Quitting the
+app ends that process. Windows is unsigned. macOS is ad hoc signed without
+notarization. OS policies can block these builds.
 
-Use **Invite someone** to share a single-use link privately. Your contact can
-select **I have a link** and paste it. Stay online until pairing finishes.
-Press Ctrl+K or Command+K to search chats. Shift+Enter adds a line.
-Drafts stay in memory until you lock or reload.
+The Linux launcher uses Python 3 and a Chromium browser. Closing the window
+keeps a receiver running for background delivery. Use **Lock** to stop previews.
+For a terminal session use `./start-syzweft` and stop it with Ctrl+C. Install
+Zenity or KDialog for file selection and notify-send for desktop alerts.
 
-The default connection may use Iroh's shared public relay. Choose **Connection
-settings** during setup to use direct connections only or your own HTTPS relay.
-Linux uses Zenity or KDialog and notify-send. Windows uses Windows PowerShell
-and Windows Forms. macOS uses AppleScript. OS policies can block alerts or
-dialogs. The Windows preview is unsigned. The macOS app is ad hoc signed
-without notarization. Either OS may restrict launching these builds.
+Sign in, then search for the exact username. Keep both devices online for
+the first sync. Save an encrypted export before clearing the last device.
+[Account service and retention](cloudflare/README.md) · [Android push build](../hardware/android/push/README.md)
+
+## Building
+
+Use [Native preview](../.github/workflows/desktop.yml) in GitHub Actions or
+run the same steps on the target host. Windows requires .NET 8, 7-Zip,
+MSVC build tools and Rust. Apple builds require Xcode and Rust with the
+corresponding target installed. Use a clean checkout for each package.
+
+The iOS app runs the Rust service in process. It uses the system file picker
+for chat attachments and saves exports in Documents. Background push, CallKit
+and archive import are not implemented on iOS. The simulator package cannot
+run on an iPhone. To build for a device on a Mac, run the following from the
+repository root in a fresh checkout.
+
+```sh
+export PLATFORM=iOS TARGET=aarch64-apple-ios
+rustup target add "$TARGET" --toolchain stable
+mkdir -p native
+bash packaging/apple/ios-core.sh
+cp "target/$TARGET/debug/libsyzweft.a" native/
+bash packaging/apple/build.sh
+```
+
+Provision the bundle ID and sign the resulting app with your Apple development
+team before testing on a device. The packaging script only applies an ad hoc
+signature. No distribution credentials are included.
