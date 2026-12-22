@@ -327,4 +327,24 @@ final class SpringEngine {
             return false;
         });
     }
+
+    static void animateList(android.widget.AbsListView list) {
+        list.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            int last = -1;
+            long lastTick;
+            @Override public void onScrollChange(View v,int x,int y,int oldX,int oldY) {
+                int first = list.getFirstVisiblePosition(), previous = last;
+                last = first;
+                if (previous < 0 || previous == first || !list.isInTouchMode() || list.getChildCount()==0) return;
+                boolean down = first > previous;
+                View edge = list.getChildAt(down ? list.getChildCount()-1 : 0);
+                if (ValueAnimator.areAnimatorsEnabled() && edge != null) {
+                    edge.setTranslationY((down ? 1 : -1)*SyzweftDesign.dp(v.getContext(),5));
+                    edge.animate().translationY(0).setDuration(140).start();
+                }
+                long now = android.os.SystemClock.uptimeMillis();
+                if (first==0 && previous==1 && now-lastTick>500) { Haptics.tick(v); lastTick=now; }
+            }
+        });
+    }
 }

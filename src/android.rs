@@ -25,7 +25,33 @@ use crate::{
 static APPLICATION: OnceLock<GlobalRef> = OnceLock::new();
 
 static CHAT_RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-static CHAT: tokio::sync::RwLock<Option<Chat>> = tokio::sync::RwLock::const_new(None);
+
+// A lock-screen answer may use call signaling without exposing the chat UI.
+// Promotion to a foreground session requires the device key again.
+struct PhoneSession {
+    chat: Option<Chat>,
+    calls_only: bool,
+}
+
+impl PhoneSession {
+    fn foreground(&self) -> Option<&Chat> {
+        if self.calls_only { None } else { self.chat.as_ref() }
+    }
+
+    async fn lock(&mut self) {
+        self.calls_only = false;
+        PLAYERS.lock().unwrap().clear();
+        if let Some((_, mailbox)) = MAILBOX.read().await.as_ref() {
+            mailbox.lock();
+        }
+
+        if let Some(chat) = self.chat.take() {
+            chat.close().await;
+        }
+    }
+}
+static CHAT: tokio::sync::RwLock<PhoneSession> =
+    tokio::sync::RwLock::const_new(PhoneSession { chat: None, calls_only: false });
 type BackgroundInbox = (ChatNetwork, std::sync::Arc<crate::chat::Mailbox>);
 static MAILBOX: tokio::sync::RwLock<Option<BackgroundInbox>> = tokio::sync::RwLock::const_new(None);
 static MOVE_RECEIVER: Mutex<Option<(String, CancellationToken)>> = Mutex::new(None);
@@ -81,7 +107,7 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMoveReceive(
         }
         let result = runtime.block_on(async {
             let session = CHAT.write().await;
-            ensure!(session.is_none(), "lock chats before receiving a phone move");
+            ensure!(session.chat.is_none(), "lock chats before receiving a phone move");
             crate::chat::migration::receive(&state, password, network, cancel, |invite| {
                 notify_invite(&mut env, &listener, &invite.to_string())
             })
@@ -120,13 +146,42 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMoveSend(
         let invite = String::from(env.get_string(&invite)?);
         chat_runtime()?.block_on(async {
             let mut session = CHAT.write().await;
-            if let Some(chat) = session.take() {
-                chat.close().await;
-            }
+            session.lock().await;
             if let Some((_, receiver)) = MAILBOX.write().await.take() {
                 receiver.close().await;
             }
             crate::chat::migration::send(&state, password, &invite).await
+        })
+    })();
+    raise_error(&mut env, result);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatBackup(
+    mut env: JNIEnv,
+    _: JClass,
+    state: JString,
+    password: JString,
+    fd: jint,
+    restore: jboolean,
+) {
+    let result = (|| -> Result<()> {
+        let state = PathBuf::from(String::from(env.get_string(&state)?));
+        let password = SecretString::from(String::from(env.get_string(&password)?));
+        // Document providers can stream through a pipe. Backup and restore
+        // are sequential and do not need the seek required for media access.
+        use std::os::unix::fs::FileTypeExt;
+        let file = duplicate_descriptor(fd)?;
+        let kind = file.metadata()?.file_type();
+        ensure!(kind.is_file() || kind.is_fifo() || kind.is_socket(), "Unsupported backup document");
+        chat_runtime()?.block_on(async {
+            let session = CHAT.write().await;
+            ensure!(session.chat.is_none(), "lock chats before backup or restore");
+            if restore != 0 {
+                crate::chat::migration::restore(&state, password, file).await
+            } else {
+                crate::chat::migration::backup(&state, password, file).await
+            }
         })
     })();
     raise_error(&mut env, result);
@@ -155,6 +210,13 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMailboxStart(
         let secret = zeroize::Zeroizing::new(env.convert_byte_array(seed)?);
         let key: &[u8; 32] = secret.as_slice().try_into()?;
         chat_runtime()?.block_on(async {
+            // Never wait behind a long outgoing connection for an already
+            // attached receiver when handling a high priority push.
+            {
+                let session = CHAT.read().await;
+                if session.chat.as_ref().is_some_and(Chat::receiver_ready)
+                    && MAILBOX.read().await.is_some() { return Ok(()); }
+            }
             let mut chat = CHAT.write().await;
             ensure!(!state.join("chat-moved").try_exists()? && state.join("chat.enc").is_file(),
                 "local chats unavailable");
@@ -169,7 +231,7 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMailboxStart(
                 let mailbox = crate::chat::Mailbox::start(state.with_file_name("locked-inbox"), key, network.clone()).await?;
                 *receiver = Some((network, mailbox));
             }
-            if let (Some(session), Some((_, mailbox))) = (chat.as_mut(), receiver.as_ref()) {
+            if let (Some(session), Some((_, mailbox))) = (chat.chat.as_mut(), receiver.as_ref()) {
                 session.attach_mailbox(mailbox.clone())?;
             }
             Ok(())
@@ -206,9 +268,66 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatNetwork(
 ) -> jstring {
     let result = (|| -> Result<serde_json::Value> {
         let path: String = env.get_string(&state)?.into();
-        Ok(serde_json::to_value(ChatNetwork::load(Path::new(&path))?)?)
+        let mut info = serde_json::to_value(ChatNetwork::load(Path::new(&path))?)?;
+        info["open"] = chat_runtime()?.block_on(async { CHAT.read().await.foreground().is_some() }).into();
+        Ok(info)
     })();
     chat_response(&mut env, result)
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatSessionKey(
+    mut env: JNIEnv, _: JClass,
+) -> jni::sys::jbyteArray {
+    let result = (|| -> Result<_> {
+        let bytes = chat_runtime()?.block_on(async {
+            CHAT.read().await.foreground().map(Chat::session_key)
+        }).context("Unlock first")?;
+        Ok(env.byte_array_from_slice(&bytes[..])?.into_raw())
+    })();
+    result.unwrap_or_else(|err| {
+        raise_error(&mut env, Err(err));
+        std::ptr::null_mut()
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatResume(
+    mut env: JNIEnv, _: JClass, state: JString, bytes: JByteArray, calls_only: jboolean,
+) {
+    let result = (|| -> Result<()> {
+        let path = PathBuf::from(String::from(env.get_string(&state)?));
+        ensure!(path.join("chat.enc").is_file() && !path.join("chat-moved").try_exists()?, "Missing chats");
+        let raw = zeroize::Zeroizing::new(env.convert_byte_array(bytes)?);
+        let key = iroh::SecretKey::from_bytes(raw.as_slice().try_into()?);
+        chat_runtime()?.block_on(async {
+            let mut session = CHAT.write().await;
+            if let Some(chat) = session.chat.as_ref() {
+                ensure!(chat.matches_identity(&key), "Account changed");
+                if calls_only == 0 { session.calls_only = false; }
+            } else {
+                let network = ChatNetwork::load(&path)?;
+                let chat = Chat::open_with_network(path, key, network).await?;
+                chat.screen_idle(calls_only != 0);
+                session.chat = Some(chat);
+                session.calls_only = calls_only != 0;
+            }
+            Ok(())
+        })
+    })();
+    raise_error(&mut env, result);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatEndCallSession(
+    _: JNIEnv, _: JClass,
+) {
+    if let Some(runtime) = CHAT_RUNTIME.get() {
+        runtime.block_on(async {
+            let mut session = CHAT.write().await;
+            if session.calls_only { session.lock().await; }
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -229,11 +348,19 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatStart(
         };
         chat_runtime()?.block_on(async {
             let mut session = CHAT.write().await;
-            ensure!(session.is_none(), "messages are already open");
+            ensure!(session.foreground().is_none(), "messages are already open");
+            PLAYERS.lock().unwrap().clear();
             let key = device_key(&mut env, &state, &password)?;
+            if let Some(chat) = session.chat.as_ref() {
+                ensure!(chat.matches_identity(&key), "This session belongs to another account");
+                let snapshot = serde_json::to_value(chat.snapshot()?)?;
+                session.calls_only = false;
+                return Ok(snapshot);
+            }
             let chat = Chat::open_with_network(PathBuf::from(path), key, network).await?;
+            chat.upgrade_profile(age::secrecy::SecretString::from(String::from(env.get_string(&password)?)));
             let value = serde_json::to_value(chat.snapshot()?)?;
-            *session = Some(chat);
+            session.chat = Some(chat);
             Ok(value)
         })
     })();
@@ -251,7 +378,14 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatAction(
         let action: Action = serde_json::from_str(&request)?;
         CHAT_RUNTIME.get().context("unlock messages first")?.block_on(async {
             let session = CHAT.read().await;
-            session.as_ref().context("unlock messages first")?.apply(action).await
+            let chat = if matches!(action, Action::NetworkChanged | Action::IncomingCall
+                | Action::CallRoom { .. } | Action::CallRelayStart { .. } | Action::CallRelayStop { .. }
+                | Action::CallPoll | Action::CallSend { .. }) {
+                session.chat.as_ref()
+            } else {
+                session.foreground()
+            };
+            chat.context("unlock messages first")?.apply(action).await
         })
     })();
     chat_response(&mut env, result)
@@ -271,7 +405,7 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatAttach(
         let file = duplicate_file(fd, false)?;
         CHAT_RUNTIME.get().context("unlock messages first")?.block_on(async {
             let session = CHAT.read().await;
-            let chat = session.as_ref().context("unlock messages first")?;
+            let chat = session.foreground().context("unlock messages first")?;
             if let Ok(contact) = peer.parse() {
                 chat.attach(contact, &name, tokio::fs::File::from_std(file)).await?;
             } else {
@@ -296,7 +430,7 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMediaPreview(
         let file = duplicate_file(fd, true)?;
         chat_runtime()?.block_on(async {
             let session = CHAT.read().await;
-            session.as_ref().context("unlock messages first")?
+            session.foreground().context("unlock messages first")?
                 .media_preview(request, tokio::fs::File::from_std(file)).await?;
             Ok(())
         })
@@ -320,9 +454,9 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatExport(
         let file = duplicate_file(fd, true)?;
         CHAT_RUNTIME.get().context("unlock messages first")?.block_on(async {
             let session = CHAT.read().await;
-            let chat = session.as_ref().context("unlock messages first")?;
-            if author.is_empty() {
-                chat.export_attachment(peer.parse()?, &id, tokio::fs::File::from_std(file)).await
+            let chat = session.foreground().context("unlock messages first")?;
+            if author.is_empty() || author == "sent" {
+                chat.export_attachment(peer.parse()?, &id, tokio::fs::File::from_std(file), author == "sent").await
             } else {
                 chat.export_group_attachment(&peer, author.parse()?, &id, tokio::fs::File::from_std(file)).await
             }
@@ -332,24 +466,134 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatExport(
 }
 
 #[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatRegisterPush(
+    mut env: JNIEnv, _: JClass, token: JString,
+) {
+    let result = (|| -> Result<()> {
+        let token = String::from(env.get_string(&token)?);
+        chat_runtime()?.block_on(async {
+            let session = CHAT.read().await;
+            let chat = session.foreground().context("Unlock chats first")?;
+            let route = MAILBOX.read().await.as_ref().context("Start receiver first")?.1.push_id();
+            tokio::time::timeout(std::time::Duration::from_secs(8), chat.register_push(route, &token)).await?
+        })
+    })();
+    raise_error(&mut env, result);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatPushPreview(
+    mut env: JNIEnv, _: JClass, state: JString, bytes: JByteArray, token: JString, sender: JString,
+) -> jstring {
+    let result = (|| -> Result<serde_json::Value> {
+        let path = PathBuf::from(String::from(env.get_string(&state)?));
+        let raw = zeroize::Zeroizing::new(env.convert_byte_array(bytes)?);
+        let key = iroh::SecretKey::from_bytes(raw.as_slice().try_into()?);
+        let token = String::from(env.get_string(&token)?);
+        let sender = String::from(env.get_string(&sender)?);
+        chat_runtime()?.block_on(async {
+            let session = CHAT.read().await;
+            ensure!(session.chat.is_none(), "Live receiver active");
+            let preview = Chat::prepare_preview(path, key, token, sender)?;
+            drop(session);
+            preview.await
+        })
+    })();
+    chat_response(&mut env, result)
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatPushEvent(
+    mut env: JNIEnv, _: JClass, token: JString, inbox: JString, sender: JString, bytes: JByteArray,
+) -> jstring {
+    let result = (|| -> Result<serde_json::Value> {
+        let token = String::from(env.get_string(&token)?);
+        let inbox = String::from(env.get_string(&inbox)?);
+        let sender = String::from(env.get_string(&sender)?);
+        let wire = env.convert_byte_array(bytes)?;
+        chat_runtime()?.block_on(async {
+            let session = CHAT.read().await;
+            let receiver = MAILBOX.read().await;
+            let mailbox = &receiver.as_ref().context("Missing receiver")?.1;
+            let event = mailbox.push_event(session.chat.as_ref(), &token, &inbox, &sender, &wire)?;
+            let ring = match session.chat.as_ref() {
+                Some(chat) if !wire.is_empty() => chat.apply(Action::IncomingCall).await?,
+                _ => mailbox.poll(""),
+            };
+            let contact = if event == "message" { mailbox.push_sender(&token, &sender) } else { None };
+            Ok(serde_json::json!({"event":event,"ring":ring,"sender":contact,
+                "cold":session.chat.is_none()}))
+        })
+    })();
+    chat_response(&mut env, result)
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatReceiverIdle(
+    _: JNIEnv, _: JClass,
+) {
+    if let Some(runtime) = CHAT_RUNTIME.get() {
+        runtime.block_on(async {
+            let session = CHAT.read().await;
+            if session.chat.is_none() && let Some((_, mailbox)) = MAILBOX.write().await.take() {
+                mailbox.close().await;
+            }
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatScreenIdle(
+    _: JNIEnv, _: JClass, idle: jboolean,
+) {
+    if let Some(runtime) = CHAT_RUNTIME.get() {
+        runtime.block_on(async {
+            if let Some(chat) = CHAT.read().await.foreground() {
+                chat.screen_idle(idle != 0);
+            }
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
 extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatWaitNotice(
+    mut env: JNIEnv,
+    _: JClass,
+) -> jstring {
+    let Some(runtime) = CHAT_RUNTIME.get() else { return std::ptr::null_mut() };
+    let event = runtime.block_on(async {
+        let notices = CHAT.read().await.chat.as_ref().map(Chat::notices);
+        let Some(notices) = notices else {
+            let mailbox = MAILBOX.read().await.as_ref().map(|(_, m)| m.clone())?;
+            return mailbox.wait_for_delivery().await.then(|| serde_json::json!({"kind":"locked"}));
+        };
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), notices.next_event())
+            .await.ok()??;
+        let kind = match event.kind {
+            Notice::Message => "message",
+            Notice::Attachment => "file",
+            Notice::Group => "group",
+            Notice::Call => "call",
+        };
+        let (title, lines) = notices.preview_lines(&event).unwrap_or_default();
+        let body = lines.last().map(String::as_str).unwrap_or_default();
+        Some(serde_json::json!({"kind":kind,"target":event.target,"title":title,"body":body,"lines":lines}))
+    });
+    event.map_or(std::ptr::null_mut(), |event| chat_response(&mut env, Ok(event)))
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatBackground(
     _: JNIEnv,
     _: JClass,
-) -> jint {
-    let Some(runtime) = CHAT_RUNTIME.get() else { return 0; };
+) {
+    let Some(runtime) = CHAT_RUNTIME.get() else { return };
     runtime.block_on(async {
-        let notices = CHAT.read().await.as_ref().map(Chat::notices);
-        let Some(notices) = notices else {
-            return if MAILBOX.read().await.as_ref().is_some_and(|(_, m)| m.take_notice()) { 5 } else { 0 };
-        };
-        match tokio::time::timeout(std::time::Duration::from_secs(2), notices.next()).await {
-            Ok(Some(Notice::Message)) => 1,
-            Ok(Some(Notice::Attachment)) => 2,
-            Ok(Some(Notice::Group)) => 3,
-            Ok(Some(Notice::Call)) => 4,
-            _ => 0,
-        }
-    })
+        let mut session = CHAT.write().await;
+        // The PC has its own encrypted store. No unlocked background
+        // phone session is needed to keep the desktop working.
+        session.lock().await;
+    });
 }
 
 #[unsafe(no_mangle)]
@@ -359,13 +603,7 @@ extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatLock(
 ) {
     if let Some(runtime) = CHAT_RUNTIME.get() {
         runtime.block_on(async {
-            let mut session = CHAT.write().await;
-            if let Some((_, mailbox)) = MAILBOX.read().await.as_ref() {
-                mailbox.lock();
-            }
-            if let Some(chat) = session.take() {
-                chat.close().await;
-            }
+            CHAT.write().await.lock().await;
         });
     }
 }
@@ -747,14 +985,18 @@ fn device_key(env: &mut JNIEnv, state: &JString, password: &JString) -> Result<i
     })
 }
 
-fn duplicate_file(fd: RawFd, writable_empty: bool) -> Result<File> {
+fn duplicate_descriptor(fd: RawFd) -> Result<File> {
     // Java holds the descriptor open until this native call returns.
     let owned_fd = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
     if owned_fd < 0 {
         return Err(std::io::Error::last_os_error()).context("open the selected file");
     }
     // fcntl returned a new descriptor owned by this File.
-    let mut file = unsafe { File::from_raw_fd(owned_fd) };
+    Ok(unsafe { File::from_raw_fd(owned_fd) })
+}
+
+fn duplicate_file(fd: RawFd, writable_empty: bool) -> Result<File> {
+    let mut file = duplicate_descriptor(fd)?;
     ensure!(file.metadata()?.is_file(), "expected a seekable file");
     if writable_empty {
         file.set_len(0)?;
@@ -806,4 +1048,110 @@ fn raise_error(env: &mut JNIEnv, result: Result<()>) {
         }
         let _ = env.throw_new("java/lang/IllegalStateException", format!("{error:#}"));
     }
+}
+
+// Opaque IDs instead of native pointers. A lock invalidates every outstanding
+// MediaDataSource, even if Android still has a pending decoder callback.
+static PLAYERS: Mutex<std::collections::BTreeMap<jlong, crate::chat::MediaReader>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMediaOpen(
+    mut env: JNIEnv, _: JClass, request: JString, length: jlong,
+) -> jlong {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static NEXT: AtomicI64 = AtomicI64::new(1);
+    let result = (|| -> Result<jlong> {
+        let request: String = env.get_string(&request)?.into();
+        let request = serde_json::from_str(&request)?;
+        chat_runtime()?.block_on(async {
+            let session = CHAT.read().await;
+            let reader = session.foreground().context("unlock messages first")?.open_media(request).await?;
+            ensure!(length > 0 && reader.length == length as u64, "media size changed");
+            let mut players = PLAYERS.lock().unwrap();
+            ensure!(players.len() < 16, "too many active players");
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            players.insert(id, reader);
+            Ok(id)
+        })
+    })();
+    result.unwrap_or_else(|err| { raise_error(&mut env, Err(err)); 0 })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMediaRead(
+    mut env: JNIEnv, _: JClass, id: jlong, position: jlong, data: JByteArray, offset: jint, size: jint,
+) -> jint {
+    let result = (|| -> Result<jint> {
+        ensure!(position >= 0 && offset >= 0 && size >= 0
+            && size <= env.get_array_length(&data)? - offset, "invalid media range");
+        if size == 0 { return Ok(0); }
+        let _session = CHAT.blocking_read();
+        let reader = PLAYERS.lock().unwrap().get(&id).cloned().context("player closed")?;
+        let mut bytes = zeroize::Zeroizing::new(vec![0; (size as usize).min(128 * 1024)]);
+        let count = reader.read_at(position as u64, &mut bytes)?;
+        if count == 0 { return Ok(-1); }
+        // JNI jbyte is signed, with identical size and alignment to u8.
+        let signed = unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<i8>(), count) };
+        env.set_byte_array_region(&data, offset, signed)?;
+        Ok(count as jint)
+    })();
+    result.unwrap_or_else(|err| { raise_error(&mut env, Err(err)); -1 })
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatMediaClose(
+    _: JNIEnv, _: JClass, id: jlong,
+) {
+    PLAYERS.lock().unwrap().remove(&id);
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatAccount(
+    mut env: JNIEnv, _: JClass, state: JString, request:JString,
+) -> jstring {
+    let result = (|| -> Result<serde_json::Value> {
+        let path: String = env.get_string(&state)?.into();
+        let body:String=env.get_string(&request)?.into();
+        let req:crate::chat::migration::account::Command=serde_json::from_str(&body)?;
+        chat_runtime()?.block_on(async {
+            let mut session = CHAT.write().await;
+            let state=PathBuf::from(path);
+            if req.action=="recover_pending" {
+                use rustix::fs::{renameat_with,CWD,RenameFlags};
+                let chat=session.foreground().context("Unlock chats first")?;
+                let staged=crate::chat::migration::account::recover_pending(&state,chat,req).await?;
+                session.lock().await;
+                renameat_with(CWD,staged.path(),CWD,&state,RenameFlags::EXCHANGE)
+                    .context("Could not switch accounts. Unlock again to retry.")?;
+                // Keep the encrypted pending device directory, including any local drafts.
+                let _previous=staged.keep();
+                return Ok(serde_json::json!({"restored":true}));
+            }
+            crate::chat::migration::account::run(&state,session.foreground(),req).await
+        })
+    })();
+    chat_response(&mut env,result)
+}
+
+#[unsafe(no_mangle)]
+extern "system" fn Java_dev_syzweft_signingtest_NativeTransfer_chatDesktop(
+    mut env: JNIEnv, _: JClass, state: JString, command:JString,
+) -> jstring {
+    let result = (|| -> Result<serde_json::Value> {
+        let _=state;
+        let link:String=env.get_string(&command)?.into();
+        chat_runtime()?.block_on(async {
+            let session=CHAT.read().await;
+            let chat=session.foreground().context("Unlock chats first")?;
+            match link.as_str(){
+                "unlink"=>chat.link_device(None).await?,
+                "status"=>{},
+                _=>chat.link_device(Some(&link)).await?,
+            }
+            let status=chat.device_status();
+            Ok(serde_json::json!({"status":status}))
+        })
+    })();
+    chat_response(&mut env,result)
 }

@@ -6,7 +6,7 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use iroh::{
-    Endpoint, EndpointAddr, EndpointId, RelayUrl, SecretKey,
+    EndpointAddr, EndpointId, RelayUrl, SecretKey,
 };
 use tokio::time::timeout;
 
@@ -245,7 +245,7 @@ async fn send(
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-    use iroh::{RelayMode, endpoint::presets};
+    use iroh::{Endpoint, RelayMode, endpoint::presets};
 
     use super::*;
 

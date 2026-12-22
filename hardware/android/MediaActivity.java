@@ -1,6 +1,7 @@
 package dev.syzweft.signingtest;
 
 import android.Manifest;
+import android.content.Intent;
 import android.media.AudioManager;
 import android.media.AudioDeviceInfo;
 import android.widget.Toast;
@@ -35,6 +36,11 @@ public final class MediaActivity extends Activity {
     private static final int MAX_REQUEST = 1_800_000;
 
     private final ExecutorService worker = Executors.newFixedThreadPool(4);
+    static volatile boolean present;
+    static volatile boolean closeAfterCall;
+    private boolean withCamera;
+    private boolean ended;
+    private String name;
     private WebView web;
     private AudioManager audio;
     private String options;
@@ -58,7 +64,21 @@ public final class MediaActivity extends Activity {
                     .put("accept",getIntent().getBooleanExtra("accept",false))
                     .put("video",getIntent().getBooleanExtra("video",false)).toString();
             }
-            video = new JSONObject(options).optBoolean("video");
+            if (options == null) { finish(); return; }
+            JSONObject config = new JSONObject(options);
+            video = config.optBoolean("video");
+            name = getIntent().getStringExtra("name");
+            if (name == null) name = config.optString("label");
+            // A locked phone may not display a camera permission dialog.
+            // Still answer with audio and receive the remote video.
+            if (id != null && video && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                    && getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) {
+                config.put("receiveOnlyVideo",true);
+                options = config.toString();
+                video = false;
+            }
+            withCamera = video;
+            present = true;
         } catch (Exception invalid) { finish(); return; }
         web = new WebView(this);
         web.setBackgroundColor(0xff000000);
@@ -100,10 +120,14 @@ public final class MediaActivity extends Activity {
                 Uri url = request.getUrl();
                 if ("https".equals(url.getScheme()) && HOST.equals(url.getHost()) && url.getPort() == -1) {
                     String path = url.getPath();
+                    if ("/assets/Inter.ttf".equals(path)) {
+                        try { return new WebResourceResponse("font/ttf", null, getAssets().open("Inter.ttf")); }
+                        catch (java.io.IOException e) { return new WebResourceResponse("text/plain", "UTF-8", null); }
+                    }
                     String mime = null;
                     if ("/assets/media.html".equals(path)) mime = "text/html";
                     if ("/assets/media.js".equals(path) || "/assets/media-mobile.js".equals(path)) mime = "text/javascript";
-                    if ("/assets/media.css".equals(path)) mime = "text/css";
+                    if ("/assets/media.css".equals(path) || "/assets/tokens.css".equals(path)) mime = "text/css";
                     if (mime != null) {
                         try { return new WebResourceResponse(mime, "UTF-8", getAssets().open(path.substring(8))); }
                         catch (IOException ignored) { /* Reject missing resources. */ }
@@ -129,6 +153,12 @@ public final class MediaActivity extends Activity {
     }
 
     private void loadCall() {
+        try {
+            startForegroundService(new Intent(this, ActiveCallService.class)
+                .putExtra("camera",withCamera).putExtra("name",name));
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("Syzweft","Background call service unavailable");
+        }
         audio.setMode(AudioManager.MODE_IN_COMMUNICATION);
         web.loadUrl(PAGE);
     }
@@ -190,11 +220,26 @@ public final class MediaActivity extends Activity {
         web.evaluateJavascript("window.syzweftCloseMedia();", null);
     }
 
+    private void stopOngoing() {
+        if (ended) return;
+        ended = true;
+        stopService(new Intent(this,ActiveCallService.class));
+    }
+
     @Override protected void onDestroy() {
+        present = false;
+        stopOngoing();
+        if (closeAfterCall) {
+            closeAfterCall = false;
+            ChatActivity.backgroundAfterExit(getApplicationContext());
+        }
         if (pendingPermission != null) pendingPermission.deny();
         pendingPermission = null;
         audio.clearCommunicationDevice();
         audio.setMode(AudioManager.MODE_NORMAL);
+        if (getIntent().getBooleanExtra("resumeCall", false)) {
+            worker.execute(() -> DeviceSession.endCall(getApplicationContext()));
+        }
         worker.shutdown();
         if (web == null) { super.onDestroy(); return; }
         web.removeJavascriptInterface("SyzweftMediaBridge");
@@ -260,6 +305,9 @@ public final class MediaActivity extends Activity {
                 if (device.getType() == target) return audio.setCommunicationDevice(device);
             return false;
         }
+
+        @JavascriptInterface
+        public void ended() { runOnUiThread(MediaActivity.this::stopOngoing); }
 
         @JavascriptInterface
         public void close() { runOnUiThread(MediaActivity.this::finish); }

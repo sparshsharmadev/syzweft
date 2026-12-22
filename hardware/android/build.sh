@@ -7,7 +7,13 @@ platform="$sdk/platforms/android-36/android.jar"
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 mkdir -p "${1:?Supply a build output directory}"
 output=$(cd -- "$1" && pwd)
-native=$(realpath -- "${2:?Supply the arm64 Android libsyzweft.so}")
+native=$(realpath -- "${2:?Supply the Android libsyzweft.so}")
+# Android ELF e_machine (little endian). Match the packaged ABI to the actual JNI build.
+case "$(od -An -tx1 -j18 -N2 "$native" | tr -d '[:space:]')" in
+    b700) abi=arm64-v8a ;;
+    3e00) abi=x86_64 ;;
+    *) echo "Expected an arm64 or x86_64 Android library" >&2; exit 1 ;;
+esac
 java_bin=""
 if [[ -n ${JAVA_HOME:-} ]]; then
     java_bin="$JAVA_HOME/bin/"
@@ -15,11 +21,11 @@ if [[ -n ${JAVA_HOME:-} ]]; then
     export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
-mkdir -p "$output/classes" "$output/dex" "$output/apk-files/lib/arm64-v8a" "$output/generated"
+mkdir -p "$output/classes" "$output/dex" "$output/apk-files/lib/$abi" "$output/generated"
 "$tools/aapt2" compile --dir "$source_dir/res" -o "$output/resources.zip"
 mkdir -p "$output/assets"
 media_dir="$source_dir/../../ui"
-cp "$media_dir"/media.html "$media_dir"/media.js "$media_dir"/media.css "$media_dir"/media-mobile.js "$output/assets/"
+cp "$media_dir"/Inter.ttf "$media_dir"/Inter-OFL.txt "$media_dir"/tokens.css "$media_dir"/media.html "$media_dir"/media.js "$media_dir"/media.css "$media_dir"/media-mobile.js "$output/assets/"
 manifest="$source_dir/AndroidManifest.xml"
 link_options=()
 if [[ ${SYZWEFT_E2E:-0} == 1 ]]; then
@@ -32,7 +38,9 @@ if [[ ${SYZWEFT_E2E:-0} == 1 ]]; then
     link_options+=(--rename-manifest-package dev.syzweft.e2etest)
 elif [[ ${SYZWEFT_SIDE_BY_SIDE:-0} == 1 ]]; then
     # Keep the Java/JNI namespace while installing into a separate Android sandbox.
-    sed -e 's/android:label="Syzweft"/android:label="Syzweft Preview"/' \
+    sed -e 's/android:debuggable="true"/android:debuggable="false"/' \
+        -e '/<instrumentation /, /android:targetPackage=/d' \
+        -e 's/android:label="Syzweft"/android:label="Syzweft Preview"/' \
         -e 's/android:name="\./android:name="dev.syzweft.signingtest./g' \
         -e 's/android:targetPackage="dev.syzweft.signingtest"/android:targetPackage="dev.syzweft.preview"/' \
         "$manifest" >"$output/AndroidManifest.xml"
@@ -46,8 +54,8 @@ fi
 "$tools/d8" --min-api 31 --lib "$platform" --output "$output/dex" \
     "$output/classes/dev/syzweft/signingtest/"*.class
 zip -q -j "$output/unsigned.apk" "$output/dex/classes.dex"
-cp -- "$native" "$output/apk-files/lib/arm64-v8a/libsyzweft.so"
-(cd -- "$output/apk-files" && zip -q "$output/unsigned.apk" lib/arm64-v8a/libsyzweft.so)
+cp -- "$native" "$output/apk-files/lib/$abi/libsyzweft.so"
+(cd -- "$output/apk-files" && zip -q "$output/unsigned.apk" "lib/$abi/libsyzweft.so")
 "$tools/zipalign" -f 4 "$output/unsigned.apk" "$output/aligned.apk"
 
 # Keep the local test signing key across installs to preserve Keystore access.

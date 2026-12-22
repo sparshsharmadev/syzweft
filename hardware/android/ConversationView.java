@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
@@ -85,13 +86,11 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
 
     private final FrameLayout headerSlot;
     private final LinearLayout normalHeader;
+    private final LinearLayout profileCluster;
     private final FrameLayout avatarWrap;
     private final TextView titleView;
     private final TextView subtitleView;
     private final TextView typingView;
-    private final LinearLayout securityPill;
-    private final View securityDot;
-    private final ImageView securityIcon;
     private final LinearLayout mediaRow;
 
     private final LinearLayout multiSelectBar;
@@ -107,10 +106,11 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
     private final FrameLayout threadStage;
     private final ThreadListView history;
     private final ImageButton scrollLatest;
-    private final LinearLayout emptyState;
+    private final android.widget.ScrollView emptyScroll;
     private final ImageView emptyIcon;
     private final TextView emptyTitle;
     private final TextView emptyBody;
+    private final LinearLayout noteActions;
     private final LinearLayout loadingState;
 
     private final Map<String, JSONObject> selectedMessages = new LinkedHashMap<>();
@@ -129,10 +129,47 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
     private boolean active = true;
     private boolean blocked;
     private String displayedSignature = "";
+    private boolean viewingOlderPage;
+    private String highlightedRef = "";
+    private long highlightUntil;
     private boolean loadingEarlier;
     private boolean initialLoading;
     private int lastConversationEnd;
     private int scrollToLatestShown = -1;
+    private final Map<String, ReadingPosition> readingPositions = new LinkedHashMap<>();
+
+    private static final class ReadingPosition {
+        final String key;
+        final int offset;
+        final Integer before;
+        ReadingPosition(String key, int offset, Integer before) {
+            this.key = key;
+            this.offset = offset;
+            this.before = before;
+        }
+    }
+
+    private ReadingPosition visibleAnchor(Integer before) {
+        int index = history.getFirstVisiblePosition();
+        if (history.getChildCount() == 0 || index < 0 || index >= adapter.getCount()) return null;
+        return new ReadingPosition(adapter.getItem(index).stableKey, history.getChildAt(0).getTop() - history.getPaddingTop(), before);
+    }
+
+    void rememberPosition(Integer before) {
+        if (peer.isEmpty()) return;
+        ReadingPosition anchor = visibleAnchor(before);
+        if (anchor != null && (before != null || history.canScrollVertically(1))) readingPositions.put(peer, anchor);
+        else readingPositions.remove(peer);
+    }
+
+    Integer savedPage(String target) {
+        ReadingPosition saved = readingPositions.get(target);
+        return saved == null ? null : saved.before;
+    }
+
+    void forgetPositions() {
+        readingPositions.clear();
+    }
 
     ConversationView(Activity activity, Host host, MediaCache cache, InlineAudioPlayer audio, Executor worker) {
         super(activity);
@@ -158,7 +195,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         ImageButton backBtn = headerIconButton(R.drawable.chat_back, "Back to chats", SyzweftDesign.TEXT_PRIMARY, v -> host.onBackToChats());
         normalHeader.addView(backBtn);
 
-        LinearLayout profileCluster = new LinearLayout(activity);
+        profileCluster = new LinearLayout(activity);
         profileCluster.setOrientation(HORIZONTAL);
         profileCluster.setGravity(Gravity.CENTER_VERTICAL);
         profileCluster.setBackground(SyzweftDesign.pressable(activity, Color.TRANSPARENT, SyzweftDesign.RADIUS_AVATAR, false));
@@ -182,9 +219,8 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         titleView.setId(R.id.szw_thread_title);
         SyzweftDesign.applyText(titleView, SyzweftDesign.HEADING, SyzweftDesign.BOLD, SyzweftDesign.TEXT_PRIMARY, false);
         titleView.setLetterSpacing(-0.015f);
-        titleView.setSingleLine(true);
+        titleView.setMaxLines(2);
         titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setContentDescription("View profile");
         titleCol.addView(titleView);
 
         subtitleView = new TextView(activity);
@@ -195,7 +231,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         titleCol.addView(subtitleView);
 
         typingView = new TextView(activity);
-        SyzweftDesign.applyText(typingView, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.CRIMSON_BRIGHT, false);
+        SyzweftDesign.applyText(typingView, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACCENT_BRIGHT, false);
         typingView.setSingleLine(true);
         typingView.setEllipsize(TextUtils.TruncateAt.END);
         typingView.setPadding(0, dp(2), 0, 0);
@@ -206,31 +242,10 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         profileCluster.addView(titleCol, new LayoutParams(0, -2, 1));
         normalHeader.addView(profileCluster, new LayoutParams(0, -2, 1));
 
-        securityPill = new LinearLayout(activity);
-        securityPill.setOrientation(HORIZONTAL);
-        securityPill.setGravity(Gravity.CENTER_VERTICAL);
-        securityPill.setPadding(dp(8), dp(6), dp(8), dp(6));
-        securityPill.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_SM, false));
-        securityPill.setContentDescription("Security and connection details");
-        SpringEngine.attachPress(securityPill);
-        securityDot = new View(activity);
-        LayoutParams sdLp = new LayoutParams(dp(7), dp(7));
-        sdLp.setMarginEnd(dp(5));
-        securityPill.addView(securityDot, sdLp);
-        securityIcon = new ImageView(activity);
-        securityIcon.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_lock, SyzweftDesign.TEXT_SECONDARY));
-        securityPill.addView(securityIcon, new LayoutParams(dp(14), dp(14)));
-        securityPill.setOnClickListener(v -> {
-            SpringEngine.Haptics.click(v);
-            openSecurityDisclosureSheet();
-        });
-        normalHeader.addView(securityPill, new LayoutParams(-2, -2));
-
         mediaRow = new LinearLayout(activity);
         mediaRow.setOrientation(HORIZONTAL);
         mediaRow.setGravity(Gravity.CENTER_VERTICAL);
-        mediaRow.addView(headerIconButton(R.drawable.chat_phone, "Voice call", SyzweftDesign.TEXT_PRIMARY, v -> host.onStartCall(false)));
-        mediaRow.addView(headerIconButton(R.drawable.chat_video, "Video call", SyzweftDesign.TEXT_PRIMARY, v -> host.onStartCall(true)));
+        layoutCallButtons(getResources().getConfiguration());
         normalHeader.addView(mediaRow, new LayoutParams(-2, -2));
 
         normalHeader.addView(headerIconButton(R.drawable.chat_more, "Chat options", SyzweftDesign.TEXT_PRIMARY, host::onOpenChatMenu));
@@ -301,6 +316,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
 
         adapter = new ThreadAdapter(activity, this, cache, audio);
         history = new ThreadListView(activity);
+        SpringEngine.animateList(history);
         history.setId(R.id.szw_thread_list);
         history.setContentDescription("Message history");
         history.setDivider(null);
@@ -312,15 +328,14 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         threadStage.addView(history, new FrameLayout.LayoutParams(-1, -1));
 
         // Empty chat state
-        emptyState = new LinearLayout(activity);
+        LinearLayout emptyState = new LinearLayout(activity);
         emptyState.setOrientation(VERTICAL);
         emptyState.setGravity(Gravity.CENTER);
-        emptyState.setPadding(dp(32), dp(24), dp(32), dp(24));
-        emptyState.setVisibility(GONE);
+        emptyState.setPadding(dp(22), dp(10), dp(22), dp(10));
         FrameLayout emptyBadge = new FrameLayout(activity);
         emptyBadge.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_LG));
         emptyIcon = new ImageView(activity);
-        emptyIcon.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_lock, SyzweftDesign.CRIMSON_BRIGHT));
+        emptyIcon.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_lock, SyzweftDesign.ACCENT_BRIGHT));
         emptyBadge.addView(emptyIcon, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
         emptyState.addView(emptyBadge, new LayoutParams(dp(56), dp(56)));
         emptyTitle = new TextView(activity);
@@ -332,7 +347,23 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         SyzweftDesign.applyText(emptyBody, SyzweftDesign.SECONDARY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_SECONDARY, false);
         emptyBody.setGravity(Gravity.CENTER);
         emptyState.addView(emptyBody);
-        threadStage.addView(emptyState, new FrameLayout.LayoutParams(-1, -1));
+        noteActions = new LinearLayout(activity);
+        noteActions.setPadding(0, dp(12), 0, 0);
+        noteActions.addView(ChatChrome.quickAction(activity, R.drawable.chat_edit, "Write a note",
+            () -> getComposer().focusForInput()), new LayoutParams(dp(108), -2));
+        noteActions.addView(ChatChrome.quickAction(activity, R.drawable.chat_attach, "Add a file",
+            host::onPickAttachment), new LayoutParams(dp(108), -2));
+        emptyState.addView(noteActions, new LayoutParams(-2, -2));
+        emptyScroll = new android.widget.ScrollView(activity);
+        emptyScroll.setFillViewport(true);
+        emptyScroll.setVisibility(GONE);
+        emptyScroll.addView(emptyState, new FrameLayout.LayoutParams(-1, -2));
+        threadStage.addView(emptyScroll, new FrameLayout.LayoutParams(-1, -1));
+        // Give the composer room when a keyboard or file preview is visible.
+        emptyScroll.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            emptyBadge.setVisibility(b - t < dp(264) ? GONE : VISIBLE);
+            noteActions.setVisibility(isSelf && b - t >= dp(202) ? VISIBLE : GONE);
+        });
 
         // Initial loading state
         loadingState = new LinearLayout(activity);
@@ -340,7 +371,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         loadingState.setGravity(Gravity.CENTER);
         loadingState.setVisibility(GONE);
         ProgressBar spinner = new ProgressBar(activity);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(SyzweftDesign.CRIMSON_BRIGHT));
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(SyzweftDesign.ACCENT_BRIGHT));
         loadingState.addView(spinner, new LayoutParams(dp(28), dp(28)));
         TextView loadingLbl = new TextView(activity);
         SyzweftDesign.applyText(loadingLbl, SyzweftDesign.CAPTION, SyzweftDesign.MEDIUM, SyzweftDesign.TEXT_SECONDARY, false);
@@ -360,7 +391,9 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         SpringEngine.attachPress(scrollLatest);
         scrollLatest.setOnClickListener(v -> {
             SpringEngine.Haptics.tick(v);
-            if (adapter.getCount() > 0) {
+            if (viewingOlderPage) {
+                host.onLoadLatest();
+            } else if (adapter.getCount() > 0) {
                 history.smoothScrollToPosition(adapter.getCount() - 1);
             }
             hideScrollLatest();
@@ -420,14 +453,17 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         this.shareReceipts = shareReceipts;
         this.active = true;
         this.displayedSignature = "";
+        this.viewingOlderPage = false;
+        this.highlightedRef = "";
         this.loadingEarlier = false;
         this.initialLoading = true;
         clearSelection();
         composerView.clearAttachments();
         composerView.setText(draftText);
+        composerView.setSendEnabled(true);
         composerView.setReplyPreview(replyPreview);
         adapter.clear();
-        emptyState.setVisibility(GONE);
+        emptyScroll.setVisibility(GONE);
         loadingState.setVisibility(VISIBLE);
         hideScrollLatest();
         updateHeader(displayName, summary);
@@ -455,7 +491,8 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         this.relayUrl = relayUrl == null ? "" : relayUrl;
         this.shareTyping = shareTyping;
         this.shareReceipts = shareReceipts;
-        updateHeader(titleView.getText().toString(), summary);
+        String current = titleView.getText().toString();
+        updateHeader(summary == null || isSelf ? current : summary.optString("label", current), summary);
         updateAccess(summary);
         updateNetworkState();
         renderTransfers(activeTransfers, failedTransfers);
@@ -465,6 +502,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         this.blocked = summary != null && summary.optBoolean("blocked");
         String display = displayName == null || displayName.isEmpty() ? (isSelf ? "You" : peer) : displayName;
         titleView.setText(display);
+        profileCluster.setContentDescription(display + (isGroup ? ", group info" : ", view profile"));
 
         avatarWrap.removeAllViews();
         String avatarUri = summary != null ? summary.optString("avatar") : "";
@@ -473,13 +511,13 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         String sub;
         int subColor = SyzweftDesign.TEXT_SECONDARY;
         if (blocked) {
-            sub = "Blocked contact · Tap for profile";
+            sub = "Blocked contact";
             subColor = SyzweftDesign.STATE_ERROR;
         } else if (isSelf) {
-            sub = "Notes to self · Saved on this device";
+            sub = "Saved locally";
         } else if (isGroup) {
             int members = summary == null ? 0 : summary.optInt("members");
-            sub = members > 0 ? members + " members · Tap for group info" : "Encrypted group";
+            sub = members > 0 ? members + " members" : "Encrypted group";
         } else {
             String handle = summary == null ? "" : summary.optString("handle").trim();
             String bio = summary == null ? "" : summary.optString("bio").trim();
@@ -488,7 +526,6 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         subtitleView.setTextColor(subColor);
         subtitleView.setText(sub);
         mediaRow.setVisibility(active && !blocked && !isSelf ? VISIBLE : GONE);
-        securityPill.setVisibility(isSelf ? GONE : VISIBLE);
     }
 
     private void updateAccess(JSONObject summary) {
@@ -506,16 +543,15 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         String detailBanner = null;
         if (!online) {
             dotColor = SyzweftDesign.STATE_INFO;
-            detailBanner = "Offline · Messages stay queued locally and send automatically when online";
+            detailBanner = "Offline · Messages are queued on this device.";
         } else if ("direct".equals(networkMode)) {
             dotColor = SyzweftDesign.STATE_SUCCESS;
         } else if ("internet".equals(networkMode)) {
             dotColor = SyzweftDesign.STATE_SUCCESS;
         } else {
             dotColor = SyzweftDesign.STATE_WARNING;
-            detailBanner = "Connecting · Queued messages send as soon as peer is reachable";
+            detailBanner = "Connecting… Messages will send automatically.";
         }
-        securityDot.setBackground(SyzweftDesign.surface(activity, dotColor, SyzweftDesign.RADIUS_FULL));
         if (!isSelf && detailBanner != null) {
             networkBannerDot.setBackground(SyzweftDesign.surface(activity, dotColor, SyzweftDesign.RADIUS_FULL));
             networkBannerText.setText(detailBanner);
@@ -547,6 +583,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         if (count == 1) text = names.optString(0) + " is typing…";
         else if (count == 2) text = names.optString(0) + " and " + names.optString(1) + " are typing…";
         else if (count > 2) text = count + " people are typing…";
+        subtitleView.setVisibility(count == 0 ? VISIBLE : GONE);
         if (!text.contentEquals(typingView.getText())) typingView.setText(text);
         if (count == 0) {
             if (typingPulse != null) {
@@ -567,10 +604,13 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         }
     }
 
+    boolean hasMessage(String ref) {
+        return adapter.findPositionByRef(ref) >= 0;
+    }
+
     void renderConversation(
             JSONObject response,
             JSONArray calls,
-            Map<String, JSONObject> quotes,
             Set<String> savedAttachments,
             Integer historyBefore,
             int historyLimit,
@@ -588,21 +628,31 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         JSONArray items = response.optJSONArray("messages");
         if (items == null) return;
         int end = response.optInt("end", response.optInt("total"));
+        boolean appended = end > lastConversationEnd;
         lastConversationEnd = end;
 
-        String sig = items.toString() + new JSONObject(quotes).toString() + shareReceipts
+        // A refresh may arrive immediately after a tap. Keep the highlight across
+        // polls without replaying the scroll, even if delivery receipts change.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!jumpTarget.isEmpty()) {
+            highlightedRef = jumpTarget;
+            highlightUntil = now + 1100;
+        } else if (now >= highlightUntil || viewingOlderPage != (historyBefore != null)) {
+            highlightedRef = "";
+        }
+        JSONObject quotes = response.optJSONObject("quotes");
+        String sig = items.toString() + quotes + shareReceipts
             + (calls == null ? "" : calls.toString()) + active + savedAttachments.size()
-            + selectedMessages.keySet().toString() + jumpTarget + (historyBefore != null);
+            + selectedMessages.keySet().toString() + highlightedRef + (historyBefore != null);
 
-        if (sig.equals(displayedSignature)) {
+        if (jumpTarget.isEmpty() && sig.equals(displayedSignature)) {
             host.onMarkVisibleRead(end);
             return;
         }
         boolean firstRender = displayedSignature.isEmpty();
-        boolean scrollToEnd = firstRender || forceScroll || !history.canScrollVertically(1);
-        int firstVis = history.getFirstVisiblePosition();
-        int topOffset = history.getChildCount() == 0 ? 0 : history.getChildAt(0).getTop();
-        int oldCount = adapter.getCount();
+        boolean returningToLatest = viewingOlderPage && historyBefore == null;
+        boolean scrollToEnd = firstRender || forceScroll || returningToLatest || !history.canScrollVertically(1);
+        ReadingPosition anchor = firstRender ? readingPositions.remove(peer) : scrollToEnd ? null : visibleAnchor(historyBefore);
         displayedSignature = sig;
 
         List<JSONObject> merged = new ArrayList<>(items.length() + 4);
@@ -612,9 +662,9 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         }
 
         boolean hasEarlier = end > items.length();
-        boolean hasLatest = historyBefore != null;
+        viewingOlderPage = historyBefore != null;
         long minT = hasEarlier && items.length() > 0 ? items.optJSONObject(0).optLong("time") : 0L;
-        long maxT = hasLatest && items.length() > 0 ? items.optJSONObject(items.length() - 1).optLong("time") : Long.MAX_VALUE;
+        long maxT = viewingOlderPage && items.length() > 0 ? items.optJSONObject(items.length() - 1).optLong("time") : Long.MAX_VALUE;
         if (calls != null) {
             for (int i = calls.length() - 1; i >= 0; i--) {
                 JSONObject ev = calls.optJSONObject(i);
@@ -628,32 +678,43 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         }
 
         adapter.setItems(peer, deviceId, isSelf, isGroup, active, shareReceipts,
-            jumpTarget, quotes, savedAttachments, merged,
-            hasLatest, hasEarlier, false, end);
+            highlightedRef, quotes, savedAttachments, merged,
+            viewingOlderPage, hasEarlier, false, end - items.length());
 
         if (merged.isEmpty()) {
+            noteActions.setVisibility(isSelf && threadStage.getHeight() >= dp(202) ? VISIBLE : GONE);
+            emptyIcon.setImageDrawable(SyzweftDesign.icon(activity,
+                isSelf ? R.drawable.chat_bookmark : R.drawable.chat_lock, SyzweftDesign.ACCENT_BRIGHT));
             emptyTitle.setText(isSelf ? "Notes to self" : "No messages yet");
             emptyBody.setText(isSelf
                 ? "Encrypted notes, photos, and files saved only on this device."
                 : "End-to-end encrypted between your devices. Say hello or attach a file.");
-            emptyState.setVisibility(VISIBLE);
+            emptyScroll.setVisibility(VISIBLE);
         } else {
-            emptyState.setVisibility(GONE);
+            emptyScroll.setVisibility(GONE);
         }
 
-        int focusPos = (!jumpTarget.isEmpty() && firstRender) ? adapter.findPositionByRef(jumpTarget) : -1;
+        int focusPos = adapter.findPositionByRef(jumpTarget);
+        if (!jumpTarget.isEmpty() && focusPos < 0) host.onFeedback("Original message unavailable.");
+        int savedPos = anchor == null ? -1 : adapter.findPositionByKey(anchor.key);
         if (focusPos >= 0) {
             history.setSelectionFromTop(focusPos, history.getHeight() / 3);
-        } else if (scrollToEnd && adapter.getCount() > 0) {
-            history.setSelection(adapter.getCount() - 1);
+        } else if (savedPos >= 0) {
+            history.setSelectionFromTop(savedPos, anchor.offset);
         } else if (adapter.getCount() > 0) {
-            int delta = Math.max(0, adapter.getCount() - oldCount);
-            history.setSelectionFromTop(firstVis + (firstVis < 2 ? delta : 0), topOffset);
+            history.setSelection(adapter.getCount() - 1);
         }
 
         final String viewedPeer = peer;
         history.post(() -> {
             if (viewedPeer.equals(peer)) {
+                if (appended && !firstRender && scrollToEnd && !viewingOlderPage && displayedSignature.equals(sig)) {
+                    int last = adapter.getCount() - 1;
+                    View row = history.getChildAt(last - history.getFirstVisiblePosition());
+                    if (row != null && last >= 0 && adapter.getItem(last).stableKey.startsWith("msg:")) {
+                        ChatChrome.reveal(row, 9);
+                    }
+                }
                 host.onMarkVisibleRead(end);
                 syncScrollLatest();
             }
@@ -769,7 +830,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         bar.setMax(100);
         bar.setProgress(pct);
         bar.setIndeterminate(total <= 0);
-        bar.setProgressTintList(ColorStateList.valueOf(SyzweftDesign.CRIMSON_BRIGHT));
+        bar.setProgressTintList(ColorStateList.valueOf(SyzweftDesign.ACCENT_BRIGHT));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(SyzweftDesign.SURFACE_HIGH));
         LayoutParams barLp = new LayoutParams(-1, dp(3));
         barLp.topMargin = dp(8);
@@ -781,7 +842,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.CRIMSON_WASH, SyzweftDesign.RADIUS_AVATAR));
+        card.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.ACCENT_WASH, SyzweftDesign.RADIUS_AVATAR));
         card.setPadding(dp(12), dp(10), dp(10), dp(10));
         LayoutParams clp = new LayoutParams(-1, -2);
         clp.setMargins(dp(16), dp(6), dp(16), dp(2));
@@ -796,13 +857,13 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         LinearLayout info = new LinearLayout(activity);
         info.setOrientation(VERTICAL);
         TextView head = new TextView(activity);
-        SyzweftDesign.applyText(head, SyzweftDesign.SECONDARY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+        SyzweftDesign.applyText(head, SyzweftDesign.SECONDARY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_BUBBLE, false);
         head.setSingleLine(true);
         head.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         head.setText(job.optString("name", "Transfer failed"));
         info.addView(head);
         TextView errText = new TextView(activity);
-        SyzweftDesign.applyText(errText, SyzweftDesign.MICRO, SyzweftDesign.REGULAR, SyzweftDesign.ON_CRIMSON_MUTED, true);
+        SyzweftDesign.applyText(errText, SyzweftDesign.MICRO, SyzweftDesign.REGULAR, SyzweftDesign.ON_BUBBLE_MUTED, true);
         String msg = job.optString("error", "Sender unavailable");
         if (job.optBoolean("resumable") && job.optLong("resumed_bytes") > 0) {
             msg += " · Resumable";
@@ -816,8 +877,8 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         retryBtn.setGravity(Gravity.CENTER);
         retryBtn.setMinHeight(dp(34));
         retryBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
-        SyzweftDesign.applyText(retryBtn, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
-        retryBtn.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_SM, true));
+        SyzweftDesign.applyText(retryBtn, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACTION_INK, false);
+        retryBtn.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_SM, true));
         SpringEngine.attachPress(retryBtn);
         retryBtn.setOnClickListener(v -> {
             SpringEngine.Haptics.tick(v);
@@ -826,7 +887,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         card.addView(retryBtn);
 
         ImageButton dismiss = new ImageButton(activity);
-        dismiss.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_close, SyzweftDesign.ON_CRIMSON_MUTED));
+        dismiss.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_close, SyzweftDesign.ON_BUBBLE_MUTED));
         dismiss.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         dismiss.setContentDescription("Dismiss failed transfer");
         dismiss.setBackground(SyzweftDesign.pressable(activity, 0, SyzweftDesign.RADIUS_FULL, false));
@@ -841,10 +902,39 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         return card;
     }
 
-    private void openSecurityDisclosureSheet() {
+    @Override protected void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        layoutCallButtons(config);
+    }
+
+    private void layoutCallButtons(Configuration config) {
+        mediaRow.removeAllViews();
+        if (config.screenWidthDp / config.fontScale < 480) {
+            mediaRow.addView(headerIconButton(R.drawable.chat_phone, "Call", SyzweftDesign.TEXT_PRIMARY, v -> openCallChoices()));
+        } else {
+            mediaRow.addView(headerIconButton(R.drawable.chat_phone, "Voice call", SyzweftDesign.TEXT_PRIMARY, v -> host.onStartCall(false)));
+            mediaRow.addView(headerIconButton(R.drawable.chat_video, "Video call", SyzweftDesign.TEXT_PRIMARY, v -> host.onStartCall(true)));
+        }
+    }
+
+    private void openCallChoices() {
+        final String target = peer;
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(VERTICAL);
-        Dialog sheet = host.onCreateBottomSheet("Security & connection", body);
+        Dialog dialog = host.onCreateBottomSheet("Call " + titleView.getText(), body);
+        for (boolean video : new boolean[]{false, true}) {
+            addSheetAction(body, video ? R.drawable.chat_video : R.drawable.chat_phone,
+                video ? "Video call" : "Voice call", null, false, () -> {
+                    dialog.dismiss();
+                    if (target.equals(peer) && active && !blocked && !isSelf) host.onStartCall(video);
+                });
+        }
+    }
+
+    void openSecurityDisclosureSheet() {
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(VERTICAL);
+        host.onCreateBottomSheet("Security & connection", body);
 
         String summaryHeadline;
         String summaryBody;
@@ -895,10 +985,10 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         addTechRow(techBlock, isGroup ? "Group ID" : "Peer Device ID", peer);
 
         TextView toggleBtn = new TextView(activity);
-        SyzweftDesign.applyText(toggleBtn, SyzweftDesign.SECONDARY, SyzweftDesign.SEMIBOLD, SyzweftDesign.CRIMSON_BRIGHT, false);
+        SyzweftDesign.applyText(toggleBtn, SyzweftDesign.SECONDARY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACCENT_BRIGHT, false);
         toggleBtn.setText("Show technical details");
         toggleBtn.setGravity(Gravity.CENTER_VERTICAL);
-        toggleBtn.setMinHeight(dp(44));
+        toggleBtn.setMinHeight(dp(48));
         toggleBtn.setPadding(dp(4), dp(10), dp(4), dp(4));
         SpringEngine.attachPress(toggleBtn);
         toggleBtn.setOnClickListener(v -> {
@@ -909,7 +999,6 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         });
         body.addView(toggleBtn);
         body.addView(techBlock);
-        sheet.show();
     }
 
     private void addTechRow(LinearLayout parent, String label, String value) {
@@ -931,11 +1020,24 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
         final String selectedPeer = peer;
         boolean outgoing = message.optBoolean("outgoing");
         int delivered = message.optInt("delivered_count");
-        boolean pending = outgoing && (isGroup ? delivered == 0 : !message.optBoolean("delivered"));
+        boolean pending = !isSelf && outgoing && (isGroup ? delivered == 0 : !message.optBoolean("delivered"));
 
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(VERTICAL);
         Dialog dialog = host.onCreateBottomSheet("Message options", body);
+
+        if (pending) {
+            TextView info = new TextView(activity);
+            SyzweftDesign.applyText(info, SyzweftDesign.SECONDARY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_SECONDARY, false);
+            String relay = message.optString("relay_status");
+            info.setText("paused".equals(relay) ? "Upload paused. Retry to resume."
+                : "queued".equals(relay) && message.optJSONObject("attachment") != null ? "File uploaded and queued. You can go offline."
+                : "queued".equals(relay) ? "Encrypted and queued on the server for up to 7 days. You can go offline."
+                : relay.isEmpty() ? "Queued on this device. Syzweft will retry automatically."
+                : "Not delivered. Try sending again.");
+            info.setPadding(dp(10), 0, dp(10), dp(12));
+            body.addView(info);
+        }
 
         // Quick reaction bar (preserving wire allowlist)
         LinearLayout reactBar = new LinearLayout(activity);
@@ -951,7 +1053,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
             chip.setGravity(Gravity.CENTER);
             chip.setMinHeight(dp(48));
             chip.setBackground(SyzweftDesign.pressable(activity,
-                mine ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED,
+                mine ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.SURFACE_ELEVATED,
                 SyzweftDesign.RADIUS_MD, false));
             SpringEngine.attachPress(chip);
             chip.setOnClickListener(v -> {
@@ -984,7 +1086,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
             String key = "msg:" + messageAuthor(message) + ":" + message.optString("id");
             toggleSelectionInternal(key, message, messageLabel);
         });
-        if (outgoing && pending && !isSelf) {
+        if (outgoing && pending && !isSelf && !"queued".equals(message.optString("relay_status"))) {
             addSheetAction(body, R.drawable.chat_retry, "Resend now", "Retry delivery right away", false, () -> {
                 dialog.dismiss();
                 host.onResendQueued(message);
@@ -1132,7 +1234,7 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
     }
 
     private void syncScrollLatest() {
-        boolean show = !peer.isEmpty() && adapter.getCount() > 0 && history.canScrollVertically(1);
+        boolean show = !peer.isEmpty() && adapter.getCount() > 0 && (viewingOlderPage || history.canScrollVertically(1));
         int state = show ? 1 : 0;
         if (state == scrollToLatestShown) return;
         scrollToLatestShown = state;
@@ -1225,8 +1327,6 @@ final class ConversationView extends LinearLayout implements ThreadAdapter.Host 
     @Override public void onReact(JSONObject message, String emoji) {
         host.onMutateMessage(message, "react", emoji);
     }
-    @Override public void onResendQueued(JSONObject message) { host.onResendQueued(message); }
-    @Override public void onCancelQueued(JSONObject message) { host.onCancelQueued(message); }
     @Override public void onSaveAttachment(String p, String a, String id, String name) {
         host.onSaveAttachment(p, a, id, name);
     }

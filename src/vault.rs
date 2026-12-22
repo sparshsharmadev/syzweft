@@ -81,7 +81,7 @@ pub async fn seal(
 
 pub(crate) async fn seal_with_progress(
     output: StdFile,
-    input: File,
+    input: impl AsyncRead + Unpin,
     passphrase: SecretString,
     metadata: &Metadata,
     progress: impl Fn(u64),
@@ -158,4 +158,30 @@ impl Opened {
         self.reader = reopened.reader;
         Ok(())
     }
+}
+
+/// Open an existing snapshot for authenticated, seekable playback. Offsets in
+/// age's plaintext stream include the protected metadata prefix.
+pub(crate) fn open_seekable(
+    input: StdFile,
+    passphrase: SecretString,
+    length: u64,
+    hash: [u8; 32],
+) -> Result<(impl io::Read + io::Seek + Send, u64)> {
+    use io::{Read, Seek, SeekFrom};
+    let decryptor = Decryptor::new_buffered(io::BufReader::new(input))?;
+    ensure!(decryptor.is_scrypt(), "expected encrypted outbox snapshot");
+    let identity = passphrase_identity(passphrase);
+    let mut reader = decryptor.decrypt(std::iter::once(&identity as &dyn age::Identity))?;
+    let mut prefix = [0; 4];
+    reader.read_exact(&mut prefix)?;
+    let size = u32::from_be_bytes(prefix) as usize;
+    ensure!(size <= MAX_HEADER, "outbox metadata is too large");
+    let mut header = vec![0; size];
+    reader.read_exact(&mut header)?;
+    let metadata: Metadata = serde_json::from_slice(&header)?;
+    ensure!(metadata.length == length && metadata.hash == hash, "media metadata changed");
+    let base = 4 + size as u64;
+    ensure!(reader.seek(SeekFrom::End(0))? == base + length, "invalid snapshot length");
+    Ok((reader, base))
 }

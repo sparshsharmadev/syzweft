@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { existsSync, readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
-const { locate, hexId } = require("./desktop_helpers.cjs");
+const { locate, hexId, chooseAttachment } = require("./desktop_helpers.cjs");
 const { auditViewportOverflow, auditSettingsNoModalSprawl } = require("./r1_audit.cjs");
 const { setupUnlockedPair, PASS } = require("./desktop_t1_t2_part1.cjs");
 
@@ -54,7 +54,7 @@ function makePart2Tests() {
       writeFileSync(src, "Attachment review payload");
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: src, size: 25 } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       const strip = await locate(alice.page, "attachment-preview-strip", c.mode);
       await strip.waitFor({ state: "visible" });
       await strip.getByText("Trip notes.txt").waitFor({ state: "visible" });
@@ -69,7 +69,7 @@ function makePart2Tests() {
       await bob.page.route("**/api/pick", (route) => route.fulfill({ json: { path: dst } }));
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       const saveBtn = bob.page.locator(".chat-log .chat-save, [data-testid='message-item'] button").filter({ hasText: /save/i }).first();
       await saveBtn.waitFor({ state: "visible" });
@@ -170,7 +170,7 @@ function makePart2Tests() {
       const { alice } = await setupUnlockedPair(c);
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: null, size: null } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       assert.equal(await (await locate(alice.page, "message-item", c.mode)).count(), 0);
     },
     "T2-F11-05": async (c) => {
@@ -232,7 +232,7 @@ function makePart2Tests() {
       writeFileSync(src, "inline-strip");
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: src, size: 12 } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       if (c.mode === "full") {
         assert.equal(await alice.page.locator("dialog[open]").count(), 0, "Inline attachment strip must not use modal dialog");
       }
@@ -987,7 +987,7 @@ function makePart2Tests() {
       writeFileSync(fp, png);
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: png.length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.locator("#chat-thread-menu summary, [data-testid='thread-options']").first().click();
       await alice.page.locator("#chat-shared, [data-testid='open-shared-media']").first().click();
@@ -1007,7 +1007,7 @@ function makePart2Tests() {
       writeFileSync(fp, Buffer.from(clip));
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: clip.length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.locator("#chat-thread-menu summary, [data-testid='thread-options']").first().click();
       await alice.page.locator("#chat-shared, [data-testid='open-shared-media']").first().click();
@@ -1020,7 +1020,7 @@ function makePart2Tests() {
       writeFileSync(fp, "%PDF-1.4\n%test");
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: 14 } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.locator("#chat-thread-menu summary, [data-testid='thread-options']").first().click();
       await alice.page.locator("#chat-shared, [data-testid='open-shared-media']").first().click();
@@ -1034,7 +1034,7 @@ function makePart2Tests() {
       writeFileSync(fp, png);
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: png.length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.locator("#chat-thread-menu summary, [data-testid='thread-options']").first().click();
       await alice.page.locator("#chat-shared, [data-testid='open-shared-media']").first().click();
@@ -1061,7 +1061,7 @@ function makePart2Tests() {
       writeFileSync(fp, png);
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: png.length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       const conv = (await c.apiCall(alice, "/api/chat", { action: "conversation", peer: bobId })).data;
       const msgId = conv.messages[0].id;

@@ -25,10 +25,10 @@ pub(super) struct Member {
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct Group {
     pub(super) roster: GroupRoster,
-    invitations: BTreeSet<EndpointId>,
+    pub(super) invitations: BTreeSet<EndpointId>,
     pub(super) messages: Vec<GroupMessage>,
     #[serde(default)]
-    removals: BTreeMap<EndpointId, Removal>,
+    pub(super) removals: BTreeMap<EndpointId, Removal>,
     #[serde(default)]
     pub(super) removed: bool,
 }
@@ -40,7 +40,7 @@ pub(super) struct RemovalMarker {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
-struct Removal {
+pub(super) struct Removal {
     address: EndpointAddr,
     revision: u64,
 }
@@ -87,7 +87,7 @@ pub struct GroupPerson {
 pub(super) struct GroupMessage {
     pub(super) id: String,
     pub(super) author: EndpointId,
-    time: u64,
+    pub(super) time: u64,
     pub(super) text: String,
     pub(super) attachment: Option<Attachment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -345,7 +345,7 @@ impl History {
 impl Chat {
     pub fn create_group(&self, label: &str, peers: Vec<EndpointId>) -> Result<String> {
         let label = checked_label(label)?.context("enter a group name")?;
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let peers: BTreeSet<_> = peers.into_iter().collect();
         ensure!(
             (2..MEMBER_LIMIT).contains(&peers.len()) && !peers.contains(&local),
@@ -418,7 +418,7 @@ impl Chat {
         let group = store.history.groups.get(id).context("group not found")?;
         let total = group.messages.len();
         let end = before.unwrap_or(total).min(total);
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let page = &group.messages[end.saturating_sub(limit.clamp(1, 480))..end];
         let messages = page.iter()
             .map(|message| {
@@ -464,7 +464,7 @@ impl Chat {
     pub fn group_details(&self, id: &str) -> Result<GroupDetails> {
         let store = self.inner.store.lock().unwrap();
         let group = store.history.groups.get(id).context("group not found")?;
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let role = if group.removed {
             GroupRole::FormerMember
         } else {
@@ -525,7 +525,7 @@ impl Chat {
     pub async fn manage_group(&self, id: &str, revision: u64, change: GroupChange) -> Result<()> {
         let address = {
             let mut store = self.inner.store.lock().unwrap();
-            let local = self.inner.endpoint.id();
+            let local = self.inner.local_id();
             let group = store.history.groups.get(id).context("group not found")?;
             ensure!(
                 !group.removed && group.roster.members.contains_key(&local),
@@ -578,7 +578,7 @@ impl Chat {
     }
 
     pub fn send_group(&self, group: &str, id: String, text: String) -> Result<()> {
-        self.enqueue_group(group, id, text, None, None)
+        self.enqueue_group(group, id, text, None, None, None)
     }
 
     pub(super) fn enqueue_group(
@@ -588,11 +588,13 @@ impl Chat {
         text: String,
         attachment: Option<Attachment>,
         reply_to: Option<MessageRef>,
+        expected_revision: Option<u64>,
     ) -> Result<()> {
         let mut store = self.inner.store.lock().unwrap();
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let mut next = store.history.clone();
         let group = next.groups.get_mut(group).context("group not found")?;
+        ensure!(expected_revision.is_none_or(|r| r == group.roster.revision), "group membership changed");
         ensure!(!group.removed, "you are no longer in this group");
         if let Some(target) = &reply_to {
             ensure!(group.messages.iter().any(|message| message.entry().matches(target)),
@@ -606,6 +608,7 @@ impl Chat {
             .filter(|peer| *peer != local)
             .collect();
         if group.append(local, id, text, attachment, reply_to, ContentVersion::default(), pending)? {
+            next.charge_send(now())?;
             store.save(next)?;
             self.inner.queued.notify_one();
         }
@@ -639,7 +642,7 @@ impl Chat {
                 .is_some_and(|group| !group.removed),
             "group is unavailable"
         );
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let id = random_hex::<16>()?;
         let path = self.inner.group_file_path(group, local, &id, true);
         let mut attachment = self.inner.stage_file(&path, local, name, source).await?;
@@ -649,7 +652,7 @@ impl Chat {
             return Err(error);
         }
         if let Err(error) =
-            self.enqueue_group(group, id.clone(), format!("File: {name}"), Some(attachment), None)
+            self.enqueue_group(group, id.clone(), format!("File: {name}"), Some(attachment), None, None)
         {
             let _ = tokio::fs::remove_file(path).await;
             return Err(error);
@@ -663,18 +666,28 @@ impl Chat {
         author: EndpointId,
         id: &str,
     ) -> Result<PathBuf> {
+        self.download_group_into(group, author, id, None).await.map(|(path, _)| path)
+    }
+
+    pub(super) async fn download_group_into(
+        &self,
+        group: &str,
+        author: EndpointId,
+        id: &str,
+        preview: Option<&mut tokio::fs::File>,
+    ) -> Result<(PathBuf, bool)> {
         ensure!(
             is_hex_id(group) && is_hex_id(id),
             "invalid group attachment ID"
         );
         ensure!(
-            author != self.inner.endpoint.id(),
+            author != self.inner.local_id(),
             "this device sent the file"
         );
         let path = self.inner.group_file_path(group, author, id, false);
         self.inner.group_offer(group, author, id)?;
         if tokio::fs::try_exists(&path).await? {
-            return Ok(path);
+            return Ok((path, false));
         }
         let (address, file) = self.inner.group_attachment(group, author, id)?;
         self.inner
@@ -687,6 +700,7 @@ impl Chat {
                 path,
                 self.inner.group_file_key(group, author, id),
                 file,
+                preview,
             )
             .await
     }
@@ -877,7 +891,7 @@ impl Inner {
         revision: u64,
         change: GroupChange,
     ) -> Result<()> {
-        let local = self.endpoint.id();
+        let local = self.local_id();
         let mut next = store.history.clone();
         let group = next.groups.get_mut(id).context("group not found")?;
         ensure!(
@@ -971,7 +985,7 @@ impl Inner {
         peer: EndpointId,
         roster: GroupRoster,
     ) -> Result<Receipt> {
-        let local = self.endpoint.id();
+        let local = self.local_id();
         if !store.history.contacts.contains_key(&peer) || roster.owner != peer {
             return Ok(Receipt::ContactRequired);
         }
@@ -1023,6 +1037,7 @@ impl Inner {
                 }
                 next.unseen_group_removals.remove(&roster.id);
             }
+            let target = roster.id.clone();
             next.groups.insert(
                 roster.id.clone(),
                 Group {
@@ -1034,7 +1049,7 @@ impl Inner {
                 },
             );
             store.save(next)?;
-            let _ = self.notices.try_send(Notice::Group);
+            let _ = self.notices.try_send(NoticeEvent { kind: Notice::Group, target, video: false });
         }
         Ok(Receipt::Saved)
     }
@@ -1077,7 +1092,7 @@ impl Inner {
             group.reconcile_pending(&BTreeSet::new());
             group.roster.revision = revision;
             group.removed = true;
-            next.prune_group_reads(self.endpoint.id());
+            next.prune_group_reads(self.local_id());
             store.save(next)?;
         }
         Ok(Receipt::Saved)
@@ -1112,7 +1127,7 @@ impl Inner {
             let notify = next.record_incoming(group_id, position);
             store.save(next)?;
             if notify {
-                let _ = self.notices.try_send(notice);
+                let _ = self.notices.try_send(NoticeEvent { kind: notice, target: group_id.to_owned(), video: false });
             }
         }
         Ok(Receipt::Saved)
@@ -1124,7 +1139,7 @@ impl Inner {
         id: &str,
         file_id: &str,
     ) -> Result<OutgoingFile> {
-        let local = self.endpoint.id();
+        let local = self.local_id();
         ensure!(
             is_hex_id(id) && is_hex_id(file_id),
             "invalid group attachment ID"
@@ -1180,7 +1195,7 @@ impl Inner {
             .context("voice note not found")
     }
 
-    fn group_attachment(
+    pub(super) fn group_attachment(
         &self,
         group: &str,
         author: EndpointId,

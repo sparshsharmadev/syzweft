@@ -12,30 +12,24 @@
 <body>
   <div class="app-shell" data-testid="app-shell">
     <aside class="app-bar">
-      <div class="wordmark" title="Syzweft">
-        <div class="wordmark-badge"><img src="/brand.svg" alt="Syzweft" /></div>
-        <span>Syzweft</span>
-      </div>
+      <button class="wordmark" type="button" title="Back to chats" aria-label="Back to chats">
+        <span class="wordmark-badge"><img src="/brand.svg" alt="Syzweft" /></span>
+      </button>
       <nav class="nav-list" data-testid="nav-rail" aria-label="App navigation">
-        <button class="nav-btn active" type="button" data-tab="chat" data-testid="nav-chats" title="Chats" aria-label="Chats">
+        <button class="nav-btn active" aria-current="page" type="button" data-tab="chat" data-testid="nav-chats" title="Chats" aria-label="Chats">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11a9 9 0 0 1-9 9H3l1.6-4A9 9 0 1 1 21 11Z M8 10h8m-8 4h5"/></svg>
-          <span>Chats</span>
         </button>
         <button class="nav-btn" type="button" data-tab="calls" data-testid="nav-calls" title="Calls" aria-label="Calls">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7 3 3 4-2 2a14 14 0 0 0 7 7l2-2 4 3v2a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>
-          <span>Calls</span>
         </button>
         <button class="nav-btn" type="button" data-tab="shared-media" data-testid="nav-files" title="Files" aria-label="Files">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
-          <span>Files</span>
         </button>
         <button class="nav-btn" type="button" id="chat-settings" data-tab="settings" data-testid="nav-settings" title="Settings" aria-label="Settings">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.74 0-1.25.4-1.51 1Z"/></svg>
-          <span>Settings</span>
         </button>
         <button class="nav-btn nav-lock" type="button" id="chat-rail-lock" title="Lock Syzweft" aria-label="Lock Syzweft" hidden>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v11H5Zm3 0V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>
-          <span>Lock</span>
         </button>
       </nav>
     </aside>
@@ -45,29 +39,23 @@
       <section class="view active" id="view-chat">
         <div id="chat-panel" hidden>
           <div class="chat-layout" id="chat-layout">
-            <aside class="inbox" aria-label="Chats">
+            <aside class="inbox" id="chat-inbox" aria-label="Chats">
               <div class="inbox-heading">
                 <div class="brand-name">
-                  <h1>Syzweft</h1>
-                  <div class="net-cluster">
-                    <button type="button" class="network-badge" id="chat-network-status" data-testid="network-status" title="Connection status">
-                      <span class="net-dot"></span>
-                      <span id="chat-network-label">Connecting…</span>
-                    </button>
-                    <button type="button" class="action-icon net-info-btn" id="chat-network-details" data-testid="network-details" aria-label="Connection &amp; encryption details" title="Connection details">
-                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4m0-4h.01"/></svg>
-                    </button>
-                  </div>
+                  <h1>Chats</h1>
+                  <button type="button" class="network-badge" id="chat-network-status" data-testid="network-status" title="Connection details">
+                    <span class="net-dot"></span>
+                    <span id="chat-network-label" data-testid="network-details">Connecting…</span>
+                  </button>
                 </div>
                 <details class="tool-menu" id="chat-new-menu">
-                  <summary class="new-chat" data-testid="new-chat-btn">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                    <span>New</span>
+                  <summary class="new-chat" aria-label="New chat" title="New chat" data-testid="new-chat-btn">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M14 5l5 5M4 20l5-1L21 7q1-1 0-2l-2-2q-1-1-2 0L5 15Z"/></svg>
                   </summary>
                   <div class="menu-sheet">
                     <button type="button" id="chat-self-note">Message yourself</button>
                     <button type="button" id="chat-scan" data-testid="scan-qr-btn">Scan QR code</button>
-                    <button type="button" id="chat-add-contact">Paste invite link</button>
+                    <button type="button" id="chat-add-contact">Add contact</button>
                     <button type="button" id="chat-share">Share my QR &amp; link</button>
                     <button type="button" id="chat-group-toggle">New group</button>
                   </div>
@@ -75,15 +63,17 @@
               </div>
               <div class="inbox-search">
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
-                <input type="search" id="chat-search" data-testid="chat-search" placeholder="Search chats" aria-label="Search chats" />
+                <input type="search" id="chat-search" data-testid="chat-search" placeholder="Search chats or username" aria-label="Search chats or username" />
                 <kbd>Ctrl K</kbd>
               </div>
               <div class="chat-filters" role="group" aria-label="Filter chats">
                 <button type="button" data-filter="all" aria-pressed="true">All</button>
                 <button type="button" data-filter="unread" data-testid="filter-unread" aria-pressed="false">Unread</button>
                 <button type="button" data-filter="groups" aria-pressed="false">Groups</button>
-                <button type="button" data-filter="calls" aria-pressed="false">Calls</button>
               </div>
+              <button type="button" id="chat-directory" class="directory-result" hidden aria-live="polite">
+                <span class="directory-copy"><strong></strong><small></small></span><span class="directory-action"></span>
+              </button>
               <div class="chat-contacts" id="chat-contacts" data-testid="chat-list" aria-label="Conversations"></div>
             </aside>
 
@@ -94,17 +84,20 @@
                 <p id="chat-empty-copy">Pick a conversation or invite someone new.</p>
                 <div class="first-actions" id="chat-first-actions">
                   <button class="btn-primary" id="chat-empty-share" type="button">Invite someone</button>
-                  <button class="quiet-btn" id="chat-empty-add" type="button">I have a link</button>
+                  <button class="quiet-btn" id="chat-empty-add" type="button">I have an invite</button>
                 </div>
                 <div class="shortcut-hints">
                   <span><kbd>Ctrl</kbd> <kbd>K</kbd> Search chats</span>
-                  <span>Direct P2P · E2EE</span>
+                  <span>End-to-end encrypted</span>
                 </div>
               </div>
             </div>
 
             <div class="chat-thread" id="chat-thread" data-testid="thread-panel" hidden>
               <header class="thread-header" data-testid="thread-header">
+                <button type="button" class="action-icon sidebar-toggle" id="chat-sidebar" aria-controls="chat-inbox" aria-expanded="true" aria-label="Hide chat list" title="Hide chat list">
+                  <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/><path class="toggle-arrow" d="M16.5 9.5 14 12l2.5 2.5"/></svg>
+                </button>
                 <button type="button" class="thread-profile-trigger" id="chat-peer-trigger" aria-label="View profile or group info">
                   <div class="chat-avatar" id="chat-peer-avatar" aria-hidden="true"></div>
                   <div class="thread-name">
@@ -117,6 +110,15 @@
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6M8 12h13"/></svg>
                 </button>
                 <div class="thread-actions" id="chat-media-controls">
+                  <details class="tool-menu" id="chat-compact-call">
+                    <summary class="action-icon" aria-label="Call" title="Call">
+                      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7 3 3 4-2 2a14 14 0 0 0 7 7l2-2 4 3v2a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>
+                    </summary>
+                    <div class="menu-sheet">
+                      <button type="button" data-call="voice">Voice call</button>
+                      <button type="button" data-call="video">Video call</button>
+                    </div>
+                  </details>
                   <button class="action-icon" id="chat-voice-call" data-testid="voice-call-btn" type="button" aria-label="Voice call" title="Voice call">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7 3 3 4-2 2a14 14 0 0 0 7 7l2-2 4 3v2a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>
                   </button>
@@ -130,6 +132,7 @@
                   </summary>
                   <div class="menu-sheet">
                     <button id="chat-view-profile" type="button">View profile</button>
+                    <button id="chat-connection" type="button">Connection details</button>
                     <button id="chat-shared" data-testid="open-shared-media" type="button">Shared Media</button>
                     <button id="chat-find" type="button">Find in chat</button>
                     <button id="chat-mute" type="button">Mute message alerts</button>
@@ -180,10 +183,13 @@
                 </div>
 
                 <form class="chat-composer" id="chat-send" data-testid="composer-form">
-                  <button class="action-icon" id="chat-attach" data-testid="composer-attach" type="button" aria-label="Attach file" title="Attach file">
+                  <div class="attachment-anchor">
+                    <div class="attachment-menu" id="chat-attach-menu" role="group" aria-label="Attachment type" hidden></div>
+                    <button class="action-icon" id="chat-attach" aria-expanded="false" aria-controls="chat-attach-menu" data-testid="composer-attach" type="button" aria-label="Attach file" title="Attach file">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m20 11-8 8a6 6 0 0 1-8-8l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg>
                   </button>
-                  <textarea id="chat-text" data-testid="composer-input" aria-label="Message" rows="1" placeholder="Write a message…"></textarea>
+                  </div>
+                  <textarea id="chat-text" data-testid="composer-input" aria-label="Message" rows="1" placeholder="Message"></textarea>
                   <button class="action-icon" id="chat-voice-note" data-testid="composer-mic" type="button" aria-label="Record note" title="Record voice note">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3"/></svg>
                   </button>
@@ -220,7 +226,7 @@
           </div>
           <video muted playsinline hidden id="chat-scanner"></video>
           <form id="chat-add">
-            <div class="field"><label for="chat-invite">Invite link or code</label><textarea id="chat-invite" rows="2" placeholder="Paste single-use invite link" required spellcheck="false"></textarea></div>
+            <div class="field"><label for="chat-invite">Username or invite</label><textarea id="chat-invite" rows="2" placeholder="@username or invite link" required spellcheck="false"></textarea></div>
             <div class="field" style="margin-top:10px;"><label for="chat-name">Name (optional)</label><input id="chat-name" maxlength="64" placeholder="How they appear in your list" /></div>
             <button class="btn-primary wide" style="margin-top:12px;" type="submit">Connect</button>
             <p data-form-status role="status"></p>
@@ -249,9 +255,9 @@
             <div class="chat-avatar profile-lg" id="chat-cp-avatar"></div>
             <h3 id="chat-cp-name" style="margin:4px 0 0;"></h3>
             <small id="chat-cp-remote" hidden></small>
-            <span id="chat-cp-handle" style="color:var(--crimson-bright);font-size:13px;font-weight:600;" hidden></span>
-            <p id="chat-cp-bio" style="margin:0;color:var(--text-secondary);" hidden></p>
-            <code class="profile-id" id="chat-cp-id"></code>
+            <span id="chat-cp-handle" style="color:var(--syz-accent-text);font-size:13px;font-weight:600;" hidden></span>
+            <p id="chat-cp-bio" style="margin:0;color:var(--syz-text-secondary);" hidden></p>
+            <button class="profile-id" type="button" id="chat-cp-id" aria-label="Copy full device ID"></button>
             <div class="profile-actions" id="chat-cp-quick">
               <button type="button" class="tile-btn" id="chat-cp-voice"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7 3 3 4-2 2a14 14 0 0 0 7 7l2-2 4 3v2a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg><span>Voice</span></button>
               <button type="button" class="tile-btn" id="chat-cp-video"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/></svg><span>Video</span></button>
@@ -297,6 +303,7 @@
             <h2 id="chat-message-title">Message</h2>
             <form method="dialog"><button class="action-icon" aria-label="Close"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
           </div>
+          <p class="message-detail" id="chat-message-detail"></p>
           <div id="chat-reaction-choices" class="reaction-choices" data-testid="reaction-picker" aria-label="Reactions"></div>
           <div class="settings-group">
             <button class="settings-row" id="chat-message-reply" type="button"><strong>Reply</strong></button>
@@ -347,17 +354,6 @@
           </form>
         </dialog>
 
-        <dialog class="chat-group-dialog" id="chat-confirm-dialog" aria-labelledby="chat-confirm-title">
-          <div class="dialog-heading">
-            <h2 id="chat-confirm-title">Confirm</h2>
-            <form method="dialog"><button class="action-icon" aria-label="Close"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
-          </div>
-          <p id="chat-confirm-message" class="chat-setup-hint"></p>
-          <div class="actions" style="margin-top:14px;justify-content:flex-end;">
-            <form method="dialog"><button class="btn-ghost" type="submit">Cancel</button></form>
-            <button class="btn-primary btn-danger" id="chat-confirm-ok" type="button">Confirm</button>
-          </div>
-        </dialog>
 
         <dialog class="chat-group-dialog" id="chat-report-dialog" aria-labelledby="chat-report-title">
           <div class="dialog-heading">
@@ -379,24 +375,23 @@
           </form>
         </dialog>
 
-        <form class="chat-unlock" id="chat-unlock" data-testid="unlock-screen">
-          <div class="unlock-brand-row">
-            <div class="unlock-brand-lockup">
-              <div class="brand-chip"><img src="/brand.svg" alt="" /></div>
-              <span>Syzweft</span>
-            </div>
-            <span class="vault-pill">Device vault</span>
+        <form class="chat-unlock welcome" id="chat-unlock" data-testid="unlock-screen">
+          <img class="unlock-wordmark" src="/wordmark.svg" alt="Syzweft" />
+          <h1 id="chat-unlock-title">Welcome to Syzweft</h1>
+          <p id="chat-setup-hint" class="chat-setup-hint">Private messages across your devices.</p>
+          <div class="access-options" id="chat-existing">
+            <button type="button" class="btn-primary" id="chat-sign-in">Log in</button>
+            <button type="button" class="quiet-btn" id="chat-create-account">Sign up</button>
           </div>
-          <h1 id="chat-unlock-title">Unlock chats</h1>
-          <p id="chat-setup-hint" class="chat-setup-hint" hidden>This passphrase protects your chats on this device.</p>
+
           <div class="field">
             <label for="chat-pass">
-              <span>Device passphrase</span>
+              <span id="chat-unlock-label">Device passphrase</span>
               <span class="pass-meter" id="chat-pass-meter" data-testid="passphrase-meter" hidden>0 / 12</span>
             </label>
             <div class="pass-wrap">
               <input id="chat-pass" type="password" autocomplete="current-password" required />
-              <button type="button" class="quiet-btn" id="chat-reveal" aria-controls="chat-pass">Show</button>
+              <button type="button" class="quiet-btn" id="chat-reveal" aria-controls="chat-pass" aria-label="Show passphrase"></button>
             </div>
             <div class="pass-bars" id="chat-pass-bars" data-level="0" hidden><span></span><span></span><span></span><span></span></div>
           </div>
@@ -406,13 +401,23 @@
           </div>
           <p id="chat-unlock-error" class="unlock-error" role="alert"></p>
           <button class="btn-primary" id="chat-unlock-submit" data-testid="unlock-submit" type="submit" disabled>Unlock</button>
+          <button type="button" class="quiet-btn" id="chat-back-accounts">Back to login</button>
           <details class="chat-network-setting" data-testid="connection-settings">
-            <summary>Connection settings</summary>
-            <label class="toggle-row"><span>Direct connections only</span><input id="chat-direct" type="checkbox" /></label>
-            <div class="field" id="chat-relay-options">
-              <label for="chat-relay-url">Custom HTTPS relay (optional)</label>
-              <input id="chat-relay-url" type="url" placeholder="Leave blank to use default relay" spellcheck="false" />
-            </div>
+            <summary aria-label="Device settings" title="Device settings"></summary>
+            <section class="device-options" aria-label="Device settings">
+              <h2>On this PC</h2>
+              <button type="button" class="quiet-btn" id="chat-local-only" hidden>Use this device only</button>
+              <button type="button" class="quiet-btn" id="chat-saved-link" hidden>Open chats paired by QR</button>
+              <button type="button" class="quiet-btn" id="chat-archive" hidden></button>
+              <details class="connection-options">
+                <summary>Connection settings</summary>
+                <label class="toggle-row"><span>Direct connections only</span><input id="chat-direct" type="checkbox" /></label>
+                <div class="field" id="chat-relay-options">
+                  <label for="chat-relay-url">Custom HTTPS relay</label>
+                  <input id="chat-relay-url" type="url" placeholder="Default relay" spellcheck="false" />
+                </div>
+              </details>
+            </section>
           </details>
         </form>
 
@@ -432,7 +437,12 @@
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
             <input type="search" id="calls-search" placeholder="Search calls" aria-label="Search calls" />
           </div>
-          <div id="calls-page-list" style="display:grid;gap:8px;"></div>
+          <div class="gallery-tabs calls-tabs" aria-label="Filter calls">
+            <button type="button" class="quiet-btn" data-calls="all" aria-pressed="true">All</button>
+            <button type="button" class="quiet-btn" data-calls="missed" aria-pressed="false">Missed</button>
+            <button type="button" class="quiet-btn" data-calls="video" aria-pressed="false">Video</button>
+          </div>
+          <div id="calls-page-list"></div>
         </div>
       </section>
 
@@ -471,9 +481,17 @@
                 </span>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
               </button>
+              <button type="button" class="settings-row" id="chat-account">
+                <span class="settings-row-copy"><strong>Account &amp; backups</strong>
+                <small>Sign-in and recovery options</small></span>
+              </button>
+              <button type="button" class="settings-row" id="chat-disconnect-device" hidden>
+                <span class="settings-row-copy"><strong>Disconnect synced device</strong>
+                <small id="chat-other-device"></small></span>
+              </button>
               <div class="settings-device-row">
                 <div><small class="settings-group-title" style="margin:0;">Device ID</small><br /><code id="chat-settings-device-id">Locked</code></div>
-                <button type="button" class="quiet-btn" id="chat-copy-id">Copy</button>
+                <button type="button" class="quiet-btn" id="chat-copy-id" aria-label="Copy device ID"></button>
               </div>
             </div>
           </section>
@@ -482,7 +500,7 @@
             <p class="settings-group-title">Privacy &amp; Safety</p>
             <div class="settings-group" data-testid="settings-group">
               <button type="button" class="settings-row" id="chat-privacy">
-                <span class="settings-row-copy"><strong>Privacy &amp; Safety</strong><small>Read receipts &amp; typing indicators</small></span>
+                <span class="settings-row-copy"><strong>Privacy &amp; Safety</strong><small>Username discovery, read receipts &amp; typing</small></span>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
               </button>
               <button type="button" class="settings-row" id="chat-open-blocked">
@@ -526,6 +544,7 @@
           <form id="chat-my-profile-form" style="display:grid;gap:12px;">
             <div class="profile-hero">
               <div class="chat-avatar profile-lg" id="chat-my-profile-avatar"></div>
+              <div class="profile-caption"><strong id="chat-preview-name"></strong><small id="chat-preview-handle"></small></div>
               <div class="actions">
                 <input type="file" id="chat-my-avatar-file" accept="image/*" hidden />
                 <button type="button" class="btn-ghost" id="chat-my-avatar-pick">Choose photo</button>
@@ -533,8 +552,9 @@
               </div>
             </div>
             <div class="field"><label for="chat-my-name">Display name</label><input id="chat-my-name" maxlength="64" placeholder="Your name" /></div>
-            <div class="field"><label for="chat-my-handle">Handle</label><input id="chat-my-handle" maxlength="40" placeholder="@username" /></div>
-            <div class="field"><label for="chat-my-bio">About / Bio</label><textarea id="chat-my-bio" rows="2" maxlength="200" placeholder="Short bio shared with connected peers"></textarea></div>
+            <div class="field"><label for="chat-my-handle">Username</label><input id="chat-my-handle" maxlength="41" pattern="@?[a-zA-Z0-9_.\-]{0,40}" placeholder="@username" /></div>
+            <small id="chat-profile-sync"></small>
+            <div class="field"><label for="chat-my-bio">About</label><textarea id="chat-my-bio" rows="2" maxlength="160" placeholder="Short bio shared with your contacts"></textarea><small id="chat-bio-count"></small></div>
             <button type="submit" class="btn-primary wide">Save profile</button>
             <p data-form-status role="status"></p>
           </form>
@@ -550,6 +570,7 @@
           <form id="chat-privacy-form" style="display:grid;gap:14px;">
             <p class="chat-setup-hint">Share and see activity in direct and group chats.</p>
             <div class="settings-group">
+              <label class="settings-row toggle-row" id="chat-discovery-row" hidden><span class="settings-row-copy"><strong>Find me by username</strong><small>Let people start chats using my exact @username. Existing chats stay connected.</small></span><input type="checkbox" id="chat-discoverable"></label>
               <label class="settings-row toggle-row"><span>Typing indicators</span><input id="chat-privacy-typing" type="checkbox" /></label>
               <label class="settings-row toggle-row"><span>Read receipts</span><input id="chat-privacy-receipts" type="checkbox" /></label>
             </div>
@@ -677,8 +698,8 @@
           <h1 style="margin:0;">This device</h1>
           <div class="settings-group" style="padding:14px;">
             <code id="sidebar-id" class="profile-id">Unlock identity to view ID</code>
-            <small id="state-label" style="color:var(--text-secondary);"></small>
-            <small id="tpm-label" style="color:var(--text-secondary);"></small>
+            <small id="state-label" style="color:var(--syz-text-secondary);"></small>
+            <small id="tpm-label" style="color:var(--syz-text-secondary);"></small>
           </div>
           <div class="field" style="max-width:440px;"><label>Device Passphrase</label><input id="id-pass" type="password" placeholder="Enter passphrase (12+ chars if new)" /></div>
           <div class="actions">
@@ -690,6 +711,77 @@
         </div>
       </section>
     </main>
+
+    <!-- Confirmation actions can originate in any view, including call history. -->
+    <div id="phone-disconnected" role="status">Waiting for your phone… <button type="button" id="chat-exit-link" class="quiet-btn">Disconnect</button></div>
+    <dialog class="chat-group-dialog" id="chat-companion" aria-labelledby="chat-link-title">
+      <div class="dialog-heading"><h2 id="chat-link-title">Link your phone</h2>
+        <form method="dialog"><button class="quiet-btn" aria-label="Close">×</button></form>
+      </div>
+      <form id="chat-device-form">
+        <label class="field"><span id="chat-device-label">PC password</span>
+        <input type="password" id="chat-device-pass" minlength="12" required autocomplete="new-password" placeholder="At least 12 characters"></label>
+        <button class="btn-primary wide" id="chat-device-submit">Show QR code</button>
+        <button type="button" class="quiet-btn" id="chat-device-switch" hidden>Use a QR code instead</button>
+      </form>
+      <canvas id="chat-companion-qr" aria-label="One-time desktop link QR" hidden></canvas>
+      <p id="chat-companion-state" role="status"></p>
+      <button class="btn-primary wide" type="button" id="chat-companion-retry" hidden>Get new code</button>
+
+    </dialog>
+    <dialog class="chat-group-dialog" id="chat-archive-dialog" aria-labelledby="chat-archive-title">
+      <div class="dialog-heading"><h2 id="chat-archive-title"></h2><button class="quiet-btn" id="chat-archive-close" aria-label="Close">×</button></div>
+      <form id="chat-archive-form">
+        <p id="chat-archive-copy"></p>
+        <label class="field">Password or device passphrase<input name="password" type="password" autocomplete="current-password" required></label>
+        <p role="status" id="chat-archive-status"></p>
+        <button class="btn-primary" id="chat-archive-submit">Choose file</button>
+      </form>
+    </dialog>
+    <dialog class="chat-group-dialog" id="chat-recovery" aria-labelledby="chat-recovery-title">
+      <div class="dialog-heading"><h2 id="chat-recovery-title"></h2><button class="quiet-btn" id="chat-recovery-close" aria-label="Close">×</button></div>
+      <form id="chat-recovery-form">
+        <p id="chat-recovery-copy"></p>
+        <fieldset id="chat-recovery-fields">
+          <label class="field">Username<input name="account" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="41" placeholder="alex_01"></label>
+          <div class="field">
+            <label id="chat-secret-label" for="chat-secret">Password</label>
+            <div class="pass-wrap">
+              <input id="chat-secret" name="secret" type="password" autocomplete="current-password" required>
+              <button type="button" id="chat-secret-eye" class="quiet-btn" aria-controls="chat-secret" aria-label="Show password"></button>
+            </div>
+          </div>
+          <details id="chat-recovery-only" hidden>
+            <summary>Reinstalled or cleared your app data?</summary>
+            <label class="toggle-row"><span>Restore my profile as the main device</span><input type="checkbox" name="standalone"></label>
+            <small>Only choose this if the original installation is gone. For old chats, restore a backup before logging in.</small>
+          </details>
+          <label class="field" hidden><span id="chat-code-label">Invite code</span><input name="server" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the code from your host"></label>
+        </fieldset>
+        <div id="chat-passkey" hidden>
+          <button type="button" class="quiet-btn" id="chat-use-key">Use passkey</button>
+          <label class="field">Passkey code<input type="password" name="verification" autocomplete="off" spellcheck="false" placeholder="Paste code from browser"></label>
+        </div>
+        <p role="status" id="chat-recovery-status"></p>
+        <button class="btn-primary" id="chat-recovery-submit"></button>
+        <div id="chat-login-alternative" hidden>
+          <span class="auth-divider">or</span>
+          <button type="button" class="quiet-btn" id="chat-link-phone">Log in with QR code</button>
+        </div>
+        <div id="chat-switch-account" hidden><span></span> <button type="button" class="quiet-btn"></button></div>
+      </form>
+    </dialog>
+    <dialog class="chat-group-dialog" id="chat-confirm-dialog" aria-labelledby="chat-confirm-title">
+      <div class="dialog-heading">
+        <h2 id="chat-confirm-title">Confirm</h2>
+        <form method="dialog"><button class="action-icon" aria-label="Close"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M6 6 18 18M18 6 6 18"/></svg></button></form>
+      </div>
+      <p id="chat-confirm-message" class="chat-setup-hint"></p>
+      <div class="actions" style="margin-top:14px;justify-content:flex-end;">
+        <form method="dialog"><button class="btn-ghost" type="submit">Cancel</button></form>
+        <button class="btn-primary btn-danger" id="chat-confirm-ok" type="button">Confirm</button>
+      </div>
+    </dialog>
   </div>
 
   <script src="/icons.js"></script>
@@ -699,8 +791,14 @@
     document.documentElement.setAttribute("data-theme", "dark");
 
     function activateTab(tab) {
+      closeAttachmentMenu();
+      if (tab !== "chat") rememberPosition();
       chatElement("message-options")?.close();
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+        if (b.dataset.tab === tab) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
       document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tab}`));
       const chatSearchEl = chatElement("search");
       const callsSearchEl = document.getElementById("calls-search");
@@ -749,6 +847,7 @@
     document.querySelectorAll(".nav-btn[data-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!chatSession && btn.dataset.tab !== "chat") return;
+        if (btn.dataset.tab === "chat") toggleInbox(false);
         activateTab(btn.dataset.tab);
       });
     });
@@ -801,8 +900,35 @@
     let chatSession = null;
     let selectedPeer = null;
     /* SYZWEFT_INLINE */
+
+    // Everyday actions use a single symbol. Keep labels beside less familiar menu actions.
+    const actionIcons = {
+      "self-note": "bookmark", scan: "scan", "add-contact": "link", share: "qr", "group-toggle": "users",
+      "view-profile": "user", connection: "globe", shared: "image", find: "search", mute: "bell-off",
+      rename: "edit", "group-manage": "users", block: "ban", report: "flag", clear: "trash", "delete-contact": "trash",
+      privacy: "shield", "open-blocked": "ban", files: "files", tools: "settings", lock: "lock",
+      "message-reply": "reply", "message-select": "check", "message-copy": "copy", "message-retry": "retry",
+      "message-cancel": "close", "message-edit": "edit", "message-delete-local": "trash",
+      "message-delete": "trash", "message-report": "flag"
+    };
+    for (const [id, name] of Object.entries(actionIcons)) {
+      const symbol = iconSvg(name, 18);
+      symbol.classList.add("menu-symbol");
+      chatElement(id).prepend(symbol);
+    }
+    function copyFeedback(copied) {
+      const button = chatElement("copy-id");
+      button.replaceChildren(iconSvg(copied ? "check" : "copy", 18));
+      button.title = copied ? "Copied" : "Copy device ID";
+      button.setAttribute("aria-label", button.title);
+    }
+    copyFeedback(false);
     const media = new window.SyzweftMedia(payload => api("/api/chat", payload));
-    setInterval(() => { if (chatSession) media.poll(); }, 450);
+    const pollCalls = async () => {
+      if (chatSession && !chatSession.companion) await media.poll();
+      setTimeout(pollCalls, media.active && !media.connectedAt ? 120 : 450);
+    };
+    pollCalls();
 
     chatElement("voice-call").onclick = () => {
       const s = chatSummary(selectedPeer);
@@ -812,6 +938,12 @@
       const s = chatSummary(selectedPeer);
       if (selectedPeer && !s?.is_self && !s?.blocked) media.start(selectedPeer, true, { label: s?.label, avatar: s?.avatar });
     };
+    chatElement("compact-call").querySelectorAll("[data-call]").forEach(button => {
+      button.onclick = () => {
+        chatElement("compact-call").open = false;
+        chatElement(button.dataset.call + "-call").click();
+      };
+    });
     chatElement("voice-note").onclick = () => { if (selectedPeer) recordInline(selectedPeer); };
 
     let historyLimit = 60;
@@ -821,6 +953,22 @@
     let pendingDraft = null;
     const pendingUploads = [];
     const drafts = new Map();
+    const readingPositions = new Map();
+
+    function rememberPosition() {
+      const log = chatElement("log");
+      if (!selectedPeer || !log.clientHeight || !log.children.length) return;
+      if (historyBefore === null && log.scrollHeight - log.scrollTop - log.clientHeight < 48) {
+        readingPositions.delete(selectedPeer);
+        return;
+      }
+      const top = log.getBoundingClientRect().top;
+      const anchor = [...log.querySelectorAll(".msg")].find(el => el.getBoundingClientRect().bottom > top);
+      if (anchor) readingPositions.set(selectedPeer, {
+        key: anchor.dataset.messageKey, offset: anchor.getBoundingClientRect().top - top,
+        before: historyBefore, limit: historyLimit,
+      });
+    }
     const replies = new Map();
     let historyBefore = null;
     let jumpTarget = null;
@@ -844,7 +992,7 @@
     function filterChats(value) {
       inboxFilter = value;
       filters.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.filter === value)));
-      if (chatSession) showChat(chatSession);
+      if (chatSession) updateSearch();
     }
     for (const button of filters) button.onclick = () => filterChats(button.dataset.filter);
     if (/Mac/.test(navigator.platform)) document.querySelector(".inbox-search kbd").textContent = "Cmd K";
@@ -860,9 +1008,24 @@
         avatar.replaceChildren(img);
         return;
       }
-      const initials = (label || "?").trim().split(/\s+/).slice(0, 2).map(w => [...w][0] ?? "").join("");
-      avatar.textContent = initials.toLocaleUpperCase() || "?";
+      const notes = is_self && !avatar.closest("#view-settings");
+      const glyph = iconSvg(notes ? "bookmark" : isGroup(id) ? "users" : "user", 24);
+      glyph.classList.add("avatar-glyph");
+      avatar.replaceChildren(glyph);
     }
+
+    function toggleInbox(hidden) {
+      const toggle = chatElement("sidebar");
+      chatElement("layout").classList.toggle("focus-thread", hidden);
+      toggle.setAttribute("aria-expanded", String(!hidden));
+      toggle.title = hidden ? "Show chat list" : "Hide chat list";
+      toggle.setAttribute("aria-label", toggle.title);
+    }
+    chatElement("sidebar").onclick = () => toggleInbox(chatElement("sidebar").getAttribute("aria-expanded") === "true");
+    document.querySelector(".wordmark").onclick = () => {
+      toggleInbox(false);
+      activateTab("chat");
+    };
 
     const isSelf = (id) => Boolean(id && chatSession?.device_id && id === chatSession.device_id);
     const chatSummary = (peer) => [
@@ -877,7 +1040,7 @@
     function syncComposerState() {
       const ta = chatElement("text");
       ta.style.height = "auto";
-      ta.style.height = Math.min(132, Math.max(24, ta.scrollHeight)) + "px";
+      ta.style.height = Math.min(132, Math.max(40, ta.scrollHeight)) + "px";
       const hasContent = Boolean(ta.value.trim()) || pendingUploads.length > 0;
       chatElement("composer-send").hidden = !hasContent;
       chatElement("voice-note").hidden = hasContent;
@@ -922,175 +1085,222 @@
       } catch (error) { setStatus("chat-status", error.message, "err"); }
     };
 
+    function privacyFooter() {
+      const note = document.createElement("p");
+      note.className = "privacy-note";
+      note.append(iconSvg("lock", 14), "Messages and calls are end-to-end encrypted");
+      return note;
+    }
+
+    let callFilter = "all";
+    let lastCallList = "";
+    const callTabs = document.querySelectorAll("[data-calls]");
+    for (const button of callTabs) button.onclick = () => {
+      callFilter = button.dataset.calls;
+      for (const tab of callTabs) tab.setAttribute("aria-pressed", String(tab === button));
+      renderCallsPage();
+    };
     function renderCallsPage() {
       const list = document.getElementById("calls-page-list");
-      list.replaceChildren();
       const q = (document.getElementById("calls-search")?.value || "").trim().toLocaleLowerCase();
-      const items = (chatSession?.calls || []).filter(c => !q || (c.label || "").toLocaleLowerCase().includes(q));
+      const items = (chatSession?.calls || []).filter(c =>
+        (!q || (c.label || "").toLocaleLowerCase().includes(q)) &&
+        (callFilter === "all" || (callFilter === "video" ? c.video : !c.outgoing && !c.answered && !c.declined)));
+      const signature = JSON.stringify([items, q, callFilter, chatSession?.device_id]);
+      if (signature === lastCallList && list.childElementCount) return;
+      lastCallList = signature;
+      list.replaceChildren();
       if (!items.length) {
         const empty = document.createElement("p");
         empty.className = "list-hint";
-        empty.textContent = q ? "No matching calls" : "No recent calls";
+        empty.textContent = q ? "No matching calls" : callFilter === "all" ? "No recent calls" : "No " + callFilter + " calls";
         list.append(empty);
         return;
       }
       for (const call of items) list.append(callCard(call, true));
+      list.append(privacyFooter());
     }
     const callsSearchInput = document.getElementById("calls-search");
     if (callsSearchInput) callsSearchInput.oninput = renderCallsPage;
 
+    let lastPhoneReply = 0;
+    setInterval(() => {
+      if (!chatSession?.companion) return;
+      const silence = Date.now() - lastPhoneReply;
+      if (silence > 4500) document.body.classList.add("phone-unavailable");
+      if (silence > 95000) doLock();
+    }, 1000);
     function showChat(snapshot) {
+      if(snapshot.companion && snapshot !== chatSession) lastPhoneReply = Date.now();
+      if(!snapshot.companion || Date.now()-lastPhoneReply < 4500) document.body.classList.remove("phone-unavailable");
+      chatElement("disconnect-device").hidden = !snapshot.companion_id;
+      if (snapshot.companion_id) {
+        chatElement("other-device").textContent = "Device " + snapshot.companion_id.slice(0,12) + "…";
+        if (chatSession && chatSession.companion_id !== snapshot.companion_id) {
+          setStatus("chat-status","A new device signed in. Manage it in Settings.");
+        }
+      }
       chatSession = snapshot;
+      document.body.classList.toggle("persistent-pc",!!snapshot.linked_device);
+
+      document.body.classList.toggle("linked-phone",!!snapshot.companion);
       showTransfers(snapshot.transfers, snapshot.failed_transfers);
       chatElement("panel").hidden = false;
       chatElement("unlock").hidden = true;
       chatElement("rail-lock").hidden = false;
 
       const netBtn = chatElement("network-status");
-      netBtn.dataset.network = snapshot.network;
+      netBtn.dataset.network = snapshot.phone_offline ? "connecting" : snapshot.network;
+      netBtn.title = snapshot.phone_offline
+        ? "Direct texting to online contacts. Reconnect your phone for replies and history. " + (snapshot.pc_pending || 0) + " awaiting sync."
+        : "Connection details";
       document.getElementById("chat-network-label").textContent =
-        { direct: "Direct only", connecting: "Connecting…", internet: "Online" }[snapshot.network] || "";
+        snapshot.sync_revoked ? "Disconnected" : snapshot.sync_pending ? "Waiting for sync" : snapshot.linked_device ? "Linked PC" : snapshot.phone_offline ? "Phone offline · PC texting" : snapshot.pc_pending ? "Sync pending · " + snapshot.pc_pending : snapshot.companion ? "Phone linked" : { direct: "Direct only", connecting: "Connecting…", internet: "Online" }[snapshot.network] || "";
       const chatActive = document.getElementById("view-chat").classList.contains("active");
 
       const devId = snapshot.device_id || "";
       document.getElementById("sidebar-id").textContent = devId;
       chatElement("settings-device-id").textContent = devId.length > 20 ? `${devId.slice(0, 12)}…${devId.slice(-8)}` : devId;
       const myProf = snapshot.profile || {};
+      chatElement("profile-sync").textContent = !snapshot.account_name ? "" : snapshot.linked_device ?
+        "Manage username discovery on your main device." : snapshot.profile_pending ?
+        "Profile saved locally. Waiting to sync…" : snapshot.discoverable ?
+        "People can find you by your exact username." : "Username search is off. Change it in Privacy.";
       const myDisp = (myProf.name || "").trim() || "Me";
       decorateAvatar(chatElement("settings-avatar"), { id: devId, label: myDisp, avatar: myProf.avatar || "", is_self: true });
-      chatElement("settings-profile-name").textContent = (myProf.name || "").trim() || "Set up your profile";
+      chatElement("settings-profile-name").textContent = (myProf.name || "").trim() || snapshot.account_name || "Set up your profile";
       chatElement("settings-profile-sub").textContent = [(myProf.handle || "").trim(), (myProf.bio || "").trim()].filter(Boolean).join(" · ") || "Add photo, handle & bio";
 
       const externalConversations = [...snapshot.contacts, ...(snapshot.groups ?? [])];
+      if (location.hash.startsWith("#chat=")) {
+        const target = location.hash.slice(6);
+        history.replaceState(null, "", location.pathname);
+        if (externalConversations.some(c => c.id === target)) selectChat(target);
+      }
       const conversations = [...(snapshot.self_chat ? [snapshot.self_chat] : []), ...externalConversations]
         .sort((a, b) => (b.last?.time ?? 0) - (a.last?.time ?? 0) || (Number(Boolean(a.is_self)) - Number(Boolean(b.is_self))) || a.label.localeCompare(b.label));
       const query = chatElement("search").value.trim().toLocaleLowerCase();
-      const matches = conversations.filter(({ label, unread, members }) =>
+      const matches = conversations.filter(({ label, handle, unread, members }) =>
         (inboxFilter === "all" || (inboxFilter === "unread" ? unread : members))
-        && label.toLocaleLowerCase().includes(query));
-      const calls = (snapshot.calls || []).filter(c => c.label.toLowerCase().includes(query));
+        && (label.toLocaleLowerCase().includes(query) || (handle || "").toLowerCase().includes(query)));
 
-      const contactsKey = JSON.stringify([calls, selectedPeer, inboxFilter, query, matches, myProf, snapshot.blocked_contacts, [...drafts.keys()]]);
+      const contactsKey = JSON.stringify([selectedPeer, inboxFilter, query, matches, myProf, snapshot.blocked_contacts, [...drafts]]);
       if (chatActive && contactsKey !== previousContacts) {
         previousContacts = contactsKey;
         const contacts = chatElement("contacts");
         contacts.replaceChildren();
-        if (inboxFilter === "calls") {
-          for (const call of calls) contacts.append(callCard(call, true));
-          if (!calls.length) contacts.innerHTML = '<p class="list-hint">No recent calls</p>';
-        } else {
-          for (const contact of matches) {
-            const { id, label, members, last, unread, muted, blocked, is_self } = contact;
-            const button = document.createElement(is_self ? "div" : "button");
-            button.dataset.testid = "chat-row";
-            button.dataset.self = String(Boolean(is_self));
-            if (is_self) {
-              button.setAttribute("role", "button");
-              button.tabIndex = 0;
-              button.className = "self-row";
-              button.onkeydown = (ev) => {
-                if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); button.click(); }
-              };
-            } else {
-              button.type = "button";
-            }
-            button.setAttribute("aria-label", label);
-            const detail = [unread && `${unread} unread`, muted && "Muted", blocked && "Blocked"].filter(Boolean).join(", ");
-            if (detail) button.setAttribute("aria-description", detail);
-            button.setAttribute("aria-pressed", String(selectedPeer === id));
-            button.onclick = () => {
-              selectChat(id);
-              showChat(chatSession);
-              if (window.matchMedia("(max-width: 720px)").matches) chatElement("back").focus();
-              else chatElement("text").focus();
-              refreshChat();
+        for (const contact of matches) {
+          const { id, label, members, last, unread, muted, blocked, is_self } = contact;
+          const button = document.createElement(is_self ? "div" : "button");
+          button.dataset.testid = "chat-row";
+          button.dataset.self = String(Boolean(is_self));
+          if (is_self) {
+            button.setAttribute("role", "button");
+            button.tabIndex = 0;
+            button.className = "self-row";
+            button.onkeydown = (ev) => {
+              if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); button.click(); }
             };
+          } else {
+            button.type = "button";
+          }
+          button.setAttribute("aria-label", label);
+          const detail = [unread && `${unread} unread`, muted && "Muted", blocked && "Blocked"].filter(Boolean).join(", ");
+          if (detail) button.setAttribute("aria-description", detail);
+          button.setAttribute("aria-pressed", String(selectedPeer === id));
+          button.onclick = () => {
+            selectChat(id);
+            showChat(chatSession);
+            if (window.matchMedia("(max-width: 800px)").matches) chatElement("back").focus();
+            else chatElement("text").focus();
+            refreshChat();
+          };
 
-            const avatar = document.createElement("span");
-            avatar.className = "chat-avatar";
-            avatar.setAttribute("aria-hidden", "true");
-            decorateAvatar(avatar, contact);
+          const avatar = document.createElement("span");
+          avatar.className = "chat-avatar";
+          avatar.setAttribute("aria-hidden", "true");
+          decorateAvatar(avatar, contact);
 
-            const text = document.createElement("span");
-            text.className = "contact-text";
+          const text = document.createElement("span");
+          text.className = "contact-text";
 
-            const name = document.createElement("strong");
-            name.className = "chat-name";
-            const nameTxt = document.createElement("span");
-            nameTxt.textContent = label;
-            name.append(nameTxt);
-            if (is_self || blocked) {
-              const tag = document.createElement("span");
-              tag.className = blocked ? "inbox-tag blocked" : "inbox-tag";
-              tag.textContent = blocked ? "BLOCKED" : "YOU";
-              name.append(tag);
-            }
-
-            const stamp = document.createElement("time");
-            if (last?.time) {
-              const date = new Date(last.time * 1000);
-              stamp.dateTime = date.toISOString();
-              stamp.textContent = date.toDateString() === new Date().toDateString()
-                ? date.toLocaleTimeString(undefined, { timeStyle: "short" })
-                : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-              if (unread) stamp.className = "has-unread-time";
-            }
-
-            const preview = document.createElement("small");
-            preview.className = "chat-last";
-            preview.dataset.testid = "chat-preview";
-            if (selectedPeer !== id && drafts.get(id)?.trim()) {
-              preview.textContent = "Draft · " + drafts.get(id);
-              preview.classList.add("draft");
-            } else {
-              if (last?.outgoing && !is_self) {
-                const stIco = iconSvg(last.delivered ? "checkDouble" : "clock", 13);
-                if (stIco) preview.append(stIco);
-              }
-              const previewText = last?.attachment
-                ? last.attachment.voice ? "Voice note" : last.attachment.name
-                : last?.text ?? (is_self ? "Personal notes on this device" : members ? `${members} members` : "No messages yet");
-              const spanTxt = document.createElement("span");
-              spanTxt.textContent = previewText;
-              preview.append(spanTxt);
-            }
-
-            text.append(name, stamp, preview);
-            if (unread) {
-              const badge = document.createElement("span");
-              badge.className = "unread-badge";
-              badge.dataset.testid = "unread-badge";
-              badge.setAttribute("aria-hidden", "true");
-              badge.textContent = unread > 99 ? "99+" : unread;
-              text.append(badge);
-            }
-            button.append(avatar, text);
-            contacts.append(button);
+          const name = document.createElement("strong");
+          name.className = "chat-name";
+          const nameTxt = document.createElement("span");
+          nameTxt.textContent = label;
+          name.append(nameTxt);
+          if (blocked) {
+            const tag = document.createElement("span");
+            tag.className = "inbox-tag blocked";
+            tag.textContent = "Blocked";
+            name.append(tag);
           }
 
-          if (!externalConversations.length && !query && inboxFilter === "all") {
-            const hint = document.createElement("p");
-            hint.className = "list-hint";
-            hint.textContent = "Your conversations will appear here.";
-            contacts.append(hint);
-            const start = document.createElement("div");
-            start.className = "compact-start";
-            for (const action of chatElement("first-actions").children) {
-              const button = document.createElement("button");
-              button.type = "button";
-              button.textContent = action.textContent;
-              button.className = action.className;
-              button.onclick = () => action.click();
-              start.append(button);
-            }
-            contacts.append(start);
-          } else if (!matches.length) {
-            const hint = document.createElement("p");
-            hint.className = "list-hint";
-            hint.textContent = query ? "No matching chats." : inboxFilter === "unread" ? "You’re all caught up." : "No groups yet.";
-            contacts.append(hint);
+          const stamp = document.createElement("time");
+          if (last?.time) {
+            const date = new Date(last.time * 1000);
+            stamp.dateTime = date.toISOString();
+            stamp.textContent = date.toDateString() === new Date().toDateString()
+              ? date.toLocaleTimeString(undefined, { timeStyle: "short" })
+              : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+            if (unread) stamp.className = "has-unread-time";
           }
+
+          const preview = document.createElement("small");
+          preview.className = "chat-last";
+          preview.dataset.testid = "chat-preview";
+          if (selectedPeer !== id && drafts.get(id)?.trim()) {
+            preview.textContent = "Draft · " + drafts.get(id);
+            preview.classList.add("draft");
+          } else {
+            if (last?.outgoing && !is_self) {
+              const stIco = iconSvg(last.delivered ? "checkDouble" : last.relay_status==="queued" ? "check" : last.relay_status ? "alert" : "clock", 13);
+              if (stIco) preview.append(stIco);
+            }
+            const previewText = last?.attachment
+              ? last.attachment.voice ? "Voice note" : last.attachment.name
+              : last?.text ?? (is_self ? "Personal notes on this device" : members ? `${members} members` : "No messages yet");
+            const spanTxt = document.createElement("span");
+            spanTxt.textContent = previewText;
+            preview.append(spanTxt);
+          }
+
+          text.append(name, stamp, preview);
+          if (unread) {
+            const badge = document.createElement("span");
+            badge.className = "unread-badge";
+            badge.dataset.testid = "unread-badge";
+            badge.setAttribute("aria-hidden", "true");
+            badge.textContent = unread > 99 ? "99+" : unread;
+            text.append(badge);
+          }
+          button.append(avatar, text);
+          contacts.append(button);
         }
+
+        if (!externalConversations.length && !query && inboxFilter === "all") {
+          const hint = document.createElement("p");
+          hint.className = "list-hint";
+          hint.textContent = "Your conversations will appear here.";
+          contacts.append(hint);
+          const start = document.createElement("div");
+          start.className = "compact-start";
+          for (const action of chatElement("first-actions").children) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = action.textContent;
+            button.className = action.className;
+            button.onclick = () => action.click();
+            start.append(button);
+          }
+          contacts.append(start);
+        } else if (!matches.length && chatElement("directory").hidden) {
+          const hint = document.createElement("p");
+          hint.className = "list-hint";
+          hint.textContent = query ? "No matching chats." : inboxFilter === "unread" ? "You’re all caught up." : "No groups yet.";
+          contacts.append(hint);
+        }
+        if (matches.length) contacts.append(privacyFooter());
       }
 
       if (document.getElementById("view-calls").classList.contains("active")) renderCallsPage();
@@ -1106,8 +1316,14 @@
       chatElement("empty-title").textContent = externalConversations.length ? "Your chats" : "Say hello";
       chatElement("empty-copy").textContent = externalConversations.length
         ? "Pick a conversation or invite someone new."
-        : "Share a single-use link or scan a QR code to connect directly.";
+        : "Invite someone with a single-use link or add a contact with their QR code.";
 
+      if (snapshot.linked_device) {
+        chatElement("empty-title").textContent = snapshot.sync_revoked ? "Device disconnected" : snapshot.sync_pending ? "Syncing your chats" : "Your chats";
+        chatElement("empty-copy").textContent = snapshot.sync_revoked ? "This device no longer receives updates from your account."
+          : snapshot.sync_pending ? "Open and unlock Syzweft on your original device. Keep both apps online in Internet mode. Sync will start automatically."
+          : "Select a chat to message or call.";
+      }
       const selfSelected = Boolean(contact?.is_self);
       const groupSelected = Boolean(contact?.members);
       const blockedSelected = Boolean(contact?.blocked);
@@ -1116,20 +1332,20 @@
       chatElement("block").hidden = groupSelected || selfSelected;
       chatElement("report").hidden = selfSelected;
       chatElement("delete-contact").hidden = groupSelected || selfSelected;
-      chatElement("view-profile").textContent = groupSelected ? "Group info" : selfSelected ? "My profile" : "View profile";
+      chatElement("view-profile").lastChild.textContent = groupSelected ? "Group info" : selfSelected ? "My profile" : "View profile";
 
       if (contact) {
-        chatElement("mute").textContent = contact.muted ? "Unmute message alerts" : "Mute message alerts";
-        chatElement("block").textContent = blockedSelected ? "Unblock contact" : "Block contact";
+        chatElement("mute").lastChild.textContent = contact.muted ? "Unmute message alerts" : "Mute message alerts";
+        chatElement("block").lastChild.textContent = blockedSelected ? "Unblock contact" : "Block contact";
         chatElement("media-controls").hidden = selfSelected || blockedSelected;
         chatElement("blocked-banner").hidden = !blockedSelected;
         chatElement("blocked-copy").textContent = `You blocked ${contact.label}. Unblock to message or call.`;
         decorateAvatar(chatElement("peer-avatar"), contact);
         chatElement("peer").textContent = contact.label;
-        chatElement("peer-detail").textContent = blockedSelected ? "Blocked · Click for profile"
-          : selfSelected ? "Notes to self · Stored on this device"
-          : groupSelected ? `${contact.members} members · Group info`
-          : (contact.handle || contact.bio || "Direct E2EE · Click for profile");
+        chatElement("peer-detail").textContent = blockedSelected ? "Blocked"
+          : selfSelected ? "Saved on this device"
+          : groupSelected ? `${contact.members} members`
+          : (contact.handle || contact.bio || "End-to-end encrypted");
       }
       if (document.getElementById("view-shared-media").classList.contains("active") && activeSharedPeer) {
         const sc = chatSummary(activeSharedPeer);
@@ -1150,13 +1366,80 @@
       chatElement("network-dialog").showModal();
     }
     chatElement("network-status").onclick = openNetworkDetails;
-    chatElement("network-details").onclick = openNetworkDetails;
+    chatElement("connection").onclick = () => {
+      chatElement("thread-menu").open = false;
+      openNetworkDetails();
+    };
 
-    chatElement("search").oninput = () => { if (chatSession) showChat(chatSession); };
+    // Keep local matches local. Search an unmatched username after typing stops.
+    const directory = chatElement("directory"), inboxQuery = chatElement("search");
+    directory.prepend(window.SyzweftIcons.create("search",{size:19}));
+    let lookupTimer, lookupVersion = 0;
+    function resetDirectory() {
+      ++lookupVersion;
+      clearTimeout(lookupTimer);
+      directory.hidden = true;
+      directory.onclick = null;
+      directory.disabled = false;
+    }
+    function updateSearch() {
+      resetDirectory();
+      if (!chatSession) return;
+      const input = inboxQuery.value.trim().toLowerCase();
+      const version = lookupVersion, generation = chatGeneration;
+      const valid = () => !!chatSession && version === lookupVersion && generation === chatGeneration;
+      if (/^@?[a-z0-9_]{3,40}$/.test(input) && inboxFilter === "all") {
+        const handle = "@" + input.replace(/^@/, "");
+        const row = (title, detail, label, click) => {
+          directory.hidden = false;
+          directory.disabled = !click;
+          directory.querySelector("strong").textContent = title;
+          directory.querySelector("small").textContent = detail;
+          directory.querySelector(".directory-action").textContent = label;
+          directory.onclick = click || null;
+        };
+        async function search() {
+          clearTimeout(lookupTimer);
+          if (!valid()) return;
+          row(handle, "Searching Syzweft…", "");
+          try {
+            const result = await chatRequest("lookup_username", {username: handle});
+            if (!valid()) return;
+            const existing = !!chatSummary(result.peer);
+            row(handle, existing ? "In your chats" : "Syzweft account", existing ? "Open" : "Message", async () => {
+              if (!valid()) return;
+              row(handle, "Opening chat…", "");
+              try {
+                if (!chatSummary(result.peer)) await chatRequest("start_username_chat", result);
+                if (!valid()) return;
+                inboxQuery.value = "";
+                resetDirectory();
+                selectChat(result.peer);
+                await refreshChat();
+                if (selectedPeer === result.peer) chatElement("text").focus();
+              } catch (e) { if (valid()) row(handle, e.message, "Retry", search); }
+            });
+          } catch (e) { if (valid()) row(handle, e.message, "Retry", search); }
+        }
+        row(handle, "Find this username on Syzweft", "Search", search);
+        const localMatch = [chatSession.self_chat, ...chatSession.contacts, ...(chatSession.groups || [])]
+          .some(c => [c?.label, c?.handle].some(value => value?.toLowerCase().includes(input)));
+        if (input.startsWith("@") || !localMatch)
+          lookupTimer = setTimeout(search, input.startsWith("@") ? 450 : 700);
+      }
+      showChat(chatSession);
+    }
+    inboxQuery.oninput = updateSearch;
+    inboxQuery.onkeydown = e => {
+      if (e.key === "Enter" && !e.isComposing && !directory.hidden) {
+        e.preventDefault();
+        directory.click();
+      }
+    };
     chatElement("back").onclick = () => {
       selectChat(null);
       showChat(chatSession);
-      chatElement("contacts").querySelector("button")?.focus();
+      chatElement("contacts").querySelector('[data-testid="chat-row"]')?.focus();
     };
 
     function openAddContact() {
@@ -1171,7 +1454,7 @@
       if (!chatSession || !document.querySelector("#view-chat.active") || document.querySelector("dialog[open]")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        if (matchMedia("(max-width: 720px)").matches && selectedPeer) chatElement("back").click();
+        if (matchMedia("(max-width: 800px)").matches && selectedPeer) chatElement("back").click();
         filterChats("all");
         chatElement("search").focus();
         chatElement("search").select();
@@ -1182,12 +1465,17 @@
         if (!menu.contains(event.target)) menu.open = false;
       });
       const msgMenu = chatElement("message-options");
-      if (msgMenu?.open && !msgMenu.contains(event.target) && !event.target.closest?.(".msg-more")) {
+      if (msgMenu?.open && !msgMenu.contains(event.target) && !event.target.closest?.(".msg-more, .chat-receipt")) {
         msgMenu.close();
       }
     });
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
+      if (!chatElement("attach-menu").hidden) {
+        closeAttachmentMenu();
+        chatElement("attach").focus();
+        return;
+      }
       const msgMenu = chatElement("message-options");
       if (msgMenu?.open) { msgMenu.close(); return; }
       if (multiSelectMode) { exitMultiSelect(); return; }
@@ -1222,7 +1510,9 @@
       const options = chatElement("group-members");
       const checked = new Set([...options.querySelectorAll(":checked")].map(input => input.value));
       options.replaceChildren();
-      for (const { id, label } of contacts) {
+      for (const contact of contacts) {
+        const {id,label} = contact;
+        if (contact.blocked || contact.is_self) continue;
         const item = document.createElement("label");
         item.className = "toggle-row";
         const control = document.createElement("input");
@@ -1230,7 +1520,11 @@
         control.name = "members";
         control.value = id;
         control.checked = checked.has(id);
-        item.append(document.createTextNode(label), control);
+        const avatar = document.createElement("span"), title = document.createElement("strong");
+        avatar.className="chat-avatar";
+        decorateAvatar(avatar,contact);
+        title.textContent=label;
+        item.append(avatar,title,control);
         options.append(item);
       }
     }
@@ -1238,6 +1532,12 @@
     chatElement("group-toggle").onclick = () => {
       chatElement("new-menu").open = false;
       updateGroupOptions(chatSession?.contacts ?? []);
+      const selection = chatElement("group-members");
+      selection.onchange = () => {
+        const count=selection.querySelectorAll(":checked").length;
+        selection.previousElementSibling.textContent=count+" selected · Choose at least 2";
+      };
+      selection.onchange();
       chatElement("group-create").showModal();
       chatElement("group-name").focus();
     };
@@ -1311,7 +1611,7 @@
         row.className = "settings-row";
         const date = document.createElement("time");
         date.style.fontSize = "11px";
-        date.style.color = "var(--text-secondary)";
+        date.style.color = "var(--syz-text-secondary)";
         date.textContent = new Date(hit.time * 1000).toLocaleString();
         const text = document.createElement("span");
         text.textContent = hit.text;
@@ -1409,7 +1709,22 @@
           const img = document.createElement("img");
           img.src = entry.objectUrl;
           img.alt = "";
-          chip.append(img);
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "action-icon";
+          edit.title = "Edit photo";
+          edit.setAttribute("aria-label",edit.title);
+          edit.append(iconSvg("edit",17));
+          edit.onclick = async () => {
+            try {
+              const file = await editPhoto(entry.file);
+              if (!file || !pendingUploads.includes(entry)) return;
+              URL.revokeObjectURL(entry.objectUrl);
+              Object.assign(entry,{file, name:file.name, size:file.size, mime:file.type, objectUrl:URL.createObjectURL(file)});
+              renderAttachmentStrip();
+            } catch { setStatus("chat-status","Could not edit this image","err"); }
+          };
+          chip.append(img,edit);
         }
         const meta = document.createElement("div");
         meta.className = "staged-meta";
@@ -1437,16 +1752,34 @@
       syncComposerState();
     }
 
+    // Animate navigation once, never on the periodic receipt / typing refresh.
+    let threadEntry = null;
     function selectChat(peer) {
+      closeAttachmentMenu();
+      if (!peer) toggleInbox(false);
       if (peer === selectedPeer) return;
+      rememberPosition();
+      chatElement("compact-call").open = false;
+      chatElement("thread-menu").open = false;
       chatElement("log").querySelectorAll(".preview-card").forEach(el => nearMedia.unobserve(el));
       cleanupInline();
       exitMultiSelect();
       clearPendingUploads();
-      if (selectedPeer) drafts.set(selectedPeer, chatElement("text").value);
+      if (selectedPeer) {
+        const text = chatElement("text").value;
+        if (text.trim()) drafts.set(selectedPeer, text);
+        else drafts.delete(selectedPeer);
+      }
       selectedPeer = peer;
+      syncChatFocus();
+      threadEntry = peer;
       showTyping([]);
       resetHistory();
+      const position = readingPositions.get(peer);
+      if (position) {
+        historyLimit = position.limit;
+        historyBefore = position.before;
+      }
       pendingDraft = null;
       updateReplyDraft();
       chatElement("text").value = drafts.get(peer) ?? "";
@@ -1516,6 +1849,11 @@
       const self = isSelf(peer);
       const group = isGroup(peer);
       const pending = !self && message.outgoing && (group ? !message.delivered_count : !message.delivered);
+      const status = itemEl?.querySelector(".chat-receipt")?.title;
+      chatElement("message-detail").textContent = [
+        new Date(message.time * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
+        pending && !message.relay_status ? "Queued on this device. Keep Syzweft online to send." : status
+      ].filter(Boolean).join(" · ");
       const textVal = message.attachment ? (message.attachment.voice ? "" : message.attachment.name) : (message.text || "");
       const copyBtn = chatElement("message-copy");
       const retryBtn = chatElement("message-retry");
@@ -1525,8 +1863,8 @@
       const remove = chatElement("message-delete");
       const reportBtn = chatElement("message-report");
       copyBtn.hidden = !textVal.trim();
-      retryBtn.hidden = !pending;
-      cancelBtn.hidden = !pending;
+      retryBtn.hidden = !pending || message.relay_status === "queued";
+      cancelBtn.hidden = !pending || message.relay_status === "queued";
       edit.hidden = !message.outgoing || Boolean(message.attachment);
       remove.hidden = !message.outgoing || self;
       reportBtn.hidden = message.outgoing || self;
@@ -1653,7 +1991,10 @@
       item.dataset.messageKey = key;
       item.dataset.message = message.id;
       item.dataset.outgoing = String(Boolean(message.outgoing));
-      if (!firstRender && !renderedMessages.has(message.id) && before === null) item.classList.add("arriving");
+      if (!firstRender && !renderedMessages.has(message.id) && before === null) {
+        item.classList.add("arriving");
+        item.addEventListener("animationend", () => item.classList.remove("arriving"), { once: true });
+      }
       renderedMessages.add(message.id);
       item.classList.toggle("out", Boolean(message.outgoing));
       item.classList.toggle("continued", Boolean(continued));
@@ -1675,6 +2016,20 @@
 
       const bubble = document.createElement("div");
       bubble.className = "msg-bubble";
+      if (active !== false && !deleted) {
+        let hold;
+        const cancelHold = () => clearTimeout(hold);
+        bubble.onpointerdown = e => {
+          if (e.button || e.target.closest("button,a,input,video")) return;
+          cancelHold();
+          hold = setTimeout(() => {
+            if (item.isConnected && window.getSelection().isCollapsed && !multiSelectMode)
+              messageOptions(peer,message,item);
+          },450);
+        };
+        bubble.onpointerup = bubble.onpointercancel = bubble.onpointerleave = cancelHold;
+        bubble.onpointermove = e => { if (Math.abs(e.movementX)+Math.abs(e.movementY)>4) cancelHold(); };
+      }
       const file = deleted ? null : message.attachment;
       const original = message.reply_to && quotes[refKey(message.reply_to)];
 
@@ -1691,7 +2046,9 @@
         quote.className = "reply-quote";
         quote.dataset.testid = "reply-quote";
         quote.disabled = !original;
-        quote.textContent = original ? (original.target.author === chatSession.device_id ? "You" : "Reply") : "Original message unavailable";
+        const author = original?.target?.author;
+        quote.textContent = original ? (author === chatSession.device_id ? "You"
+          : chatSummary(author)?.label || (isGroup(peer) ? "Reply" : chatSummary(peer)?.label || "Reply")) : "Original message unavailable";
         if (original) {
           const snippet = document.createElement("small");
           snippet.textContent = original.text;
@@ -1717,11 +2074,12 @@
         nameEl.className = "chat-file-name";
         nameEl.textContent = file.name;
         const sizeEl = document.createElement("small");
-        sizeEl.style.color = "var(--text-secondary)";
+        sizeEl.style.color = "var(--syz-text-secondary)";
         sizeEl.textContent = fileSize(file.length);
         info.append(nameEl, sizeEl);
         row.append(ico, info);
-        if (!message.outgoing) {
+        attachReader(row,peer,message);
+        if (!message.outgoing || !isGroup(peer)) {
           const aKey = `${peer}:${message.author ?? ""}:${message.id}`;
           const saved = savedAttachments.has(aKey);
           const save = document.createElement("button");
@@ -1736,7 +2094,7 @@
           save.setAttribute("aria-label", `Save ${file.name}`);
           save.dataset.attachment = aKey;
           save.disabled = attachmentSaves.has(aKey);
-          save.onclick = (ev) => { ev.stopPropagation(); saveChatFile(peer, message.author, message.id, file.name, save); };
+          save.onclick = (ev) => { ev.stopPropagation(); saveChatFile(peer, message.author, message.id, file.name, save, !!message.outgoing); };
           row.append(save);
         }
         bubble.append(row);
@@ -1765,40 +2123,41 @@
       meta.append(time);
 
       const group = isGroup(peer);
-      const pending = !self && message.outgoing && (group ? !message.delivered_count : !message.delivered);
+      const pending = !deleted && !self && message.outgoing && (group ? !message.delivered_count : !message.delivered);
       const partial = !self && message.outgoing && group && message.delivered_count < message.recipient_count;
       const readers = !self && receipts && message.outgoing ? (message.marks?.read_by?.length ?? 0) : 0;
       const readState = readers ? (group ? `Read by ${readers} of ${message.recipient_count}` : "Read") : "";
-      const deliveryState = readState || (pending ? "Queued" : self ? "Saved" : file ? "File offered"
+      const relayed = pending && message.relay_status === "queued";
+      const failed = pending && message.relay_status && !relayed;
+      const deliveryState = readState || (relayed ? (file ? "File uploaded and queued. You can go offline." : "Encrypted and queued on server for up to 7 days") : message.relay_status === "paused" ? "Upload paused. Tap to retry." : failed ? "Not delivered. Retry sending." : pending ? "Queued" : self ? "Saved" : file ? "File offered"
         : (group ? `Delivered ${message.delivered_count}/${message.recipient_count}` : "Delivered"));
 
-      if (message.outgoing) {
-        const receipt = document.createElement("span");
+      if (message.outgoing && !deleted) {
+        const actionable = pending && active !== false;
+        const receipt = document.createElement(actionable ? "button" : "span");
+        if (actionable) {
+          receipt.type = "button";
+          receipt.onclick = event => {
+            if (multiSelectMode) return;
+            event.stopPropagation();
+            messageOptions(peer, message, item);
+          };
+        }
         receipt.className = "chat-receipt";
         receipt.dataset.testid = "delivery-status";
-        receipt.dataset.delivery = readState ? "read" : pending ? "queued" : self ? "saved" : "delivered";
-        const rIco = iconSvg(self || partial ? "check" : pending ? "clock" : "checkDouble", 13);
-        if (rIco) receipt.append(rIco);
+        receipt.dataset.delivery = readState ? "read" : relayed ? "relayed" : failed ? "failed" : pending ? "queued" : self ? "saved" : "delivered";
+        const rIco = iconSvg(self || partial || relayed ? "check" : pending ? "clock" : "checkDouble", 13);
+        if (failed) receipt.append("!"); else if (rIco) receipt.append(rIco);
         receipt.classList.toggle("read", Boolean(readState));
+        if (!pending && partial) receipt.append(message.delivered_count + "/" + message.recipient_count);
         receipt.title = deliveryState;
         receipt.setAttribute("aria-label", deliveryState);
         meta.append(receipt);
       }
       bubble.append(meta);
 
-      if (pending && active !== false && !deleted) {
-        const ops = document.createElement("div");
-        ops.className = "bubble-send-ops";
-        const retry = document.createElement("button");
-        retry.type = "button";
-        retry.textContent = "Resend";
-        retry.onclick = (ev) => { ev.stopPropagation(); chatRequest("retry_message", { target: peer, id: message.id }).then(() => refreshChat()).catch(() => {}); };
-        const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.textContent = "Cancel";
-        cancel.onclick = (ev) => { ev.stopPropagation(); chatRequest("cancel_message", { target: peer, id: message.id }).then(() => refreshChat()).catch(() => {}); };
-        ops.append(retry, cancel);
-        bubble.append(ops);
+      if (!file && !deleted && !message.reply_to && !bubble.querySelector(".msg-sender, .reactions")) {
+        bubble.classList.add("plain");
       }
 
       item.append(bubble);
@@ -1845,6 +2204,7 @@
       const firstRender = previousThread === "";
       previousThread = signature;
       const stick = firstRender || scrollAnimationActive || log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+      if (!stick) rememberPosition();
       const offset = log.scrollTop;
 
       const existingMsgEls = new Map();
@@ -1857,6 +2217,25 @@
       });
 
       const nodes = [];
+      if (self && !end && before === null) {
+        const welcome = document.createElement("div");
+        welcome.className = "notes-welcome";
+        const title = document.createElement("h3");
+        title.textContent = "Notes to self";
+        const copy = document.createElement("p");
+        copy.textContent = "Keep ideas, links and files encrypted on this device.";
+        const actions = document.createElement("div");
+        for (const [icon, label, action] of [
+          ["edit", "Write a note", () => chatElement("text").focus()],
+          ["paperclip", "Add a file", () => chatElement("attach").click()],
+        ]) {
+          const button = fileButton(label, action, "quiet-btn");
+          button.prepend(iconSvg(icon, 16));
+          actions.append(button);
+        }
+        welcome.append(iconSvg("bookmark", 30), title, copy, actions);
+        nodes.push(welcome);
+      }
       if (before !== null) {
         const latest = document.createElement("button");
         latest.type = "button";
@@ -1904,7 +2283,8 @@
         }
         const origQuoteText = (message.reply_to && quotes[refKey(message.reply_to)]?.text) || "";
         const mKey = refKey(messageRef(message, peer));
-        const mSig = JSON.stringify([message, origQuoteText, index === 0, receipts, active, jumpTarget === mKey]);
+        const neighbors = [visible[index - 1], visible[index + 1]].map(m => m && [m.time, m.author, m.outgoing]);
+        const mSig = JSON.stringify([message, origQuoteText, neighbors, receipts, active, jumpTarget === mKey]);
         const existingEl = existingMsgEls.get(mKey);
         if (existingEl && existingEl.dataset.msgSig === mSig) {
           existingEl.classList.toggle("selected", selectedMessages.has(`${message.author ?? ""}:${message.id}`));
@@ -1919,10 +2299,26 @@
       for (const cItem of calls) nodes.push(callCard(cItem));
 
       log.replaceChildren(...nodes);
+      if (threadEntry === peer) {
+        threadEntry = null;
+        if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          const narrow = matchMedia("(max-width: 800px)").matches;
+          const panel = narrow ? chatElement("thread") : log;
+          panel.animate([
+            { opacity: 0, transform: narrow ? "translateX(24px)" : "translateY(9px)" },
+            { opacity: 1, transform: "none" }
+          ], { duration: 235, easing: "cubic-bezier(.2,.75,.2,1)" });
+        }
+      }
       if (playing && !playing.bar.isConnected) stopVoice();
       const marked = jumpTarget && log.querySelector(".target-message");
+      const saved = readingPositions.get(peer);
+      const anchor = saved && nodes.find(el => el.dataset.messageKey === saved.key);
+      readingPositions.delete(peer);
       if (marked && firstRender) marked.scrollIntoView({ block: "center" });
-      else {
+      else if (anchor) {
+        log.scrollTop += anchor.getBoundingClientRect().top - log.getBoundingClientRect().top - saved.offset;
+      } else {
         log.scrollTop = stick ? log.scrollHeight : offset;
         if (stick) scrollAnimationActive = false;
       }
@@ -1963,7 +2359,15 @@
           await renderThread(peer);
         }
       } catch (error) {
-        if (chatSession) setStatus("chat-status", error.message, "err");
+        if (chatSession?.companion) {
+          const result = await companionCall("status").catch(()=>({status:"offline"}));
+          if (result.status==="reconnecting" && chatSession.phone_offline) { setStatus("chat-status",error.message,"warn"); return; }
+          if (result.status!=="connected") {
+            document.body.classList.add("phone-unavailable");
+            if (result.status!=="reconnecting") { location.reload(); return; }
+            setStatus("chat-status","Waiting for phone…","warn");
+          }
+        } else if (chatSession) setStatus("chat-status", error.message, "err");
       } finally {
         refreshing = false;
         if (refreshQueued) {
@@ -1997,7 +2401,7 @@
         document.getElementById("view-chat").classList.contains("active");
     }
     function syncChatFocus() {
-      if (chatSession) api("/api/chat/focus", { foreground: chatIsForeground() }).catch(() => {});
+      if (chatSession) api("/api/chat/focus", { foreground: chatIsForeground() && !document.querySelector("dialog[open]"), target: selectedPeer || "" }).catch(() => {});
     }
     window.addEventListener("focus", syncChatFocus);
     window.addEventListener("blur", syncChatFocus);
@@ -2008,8 +2412,11 @@
       chatElement("pass").type = visible ? "text" : "password";
       chatElement("confirm").type = visible ? "text" : "password";
       const btn = chatElement("reveal");
-      btn.textContent = visible ? "Hide" : "Show";
+      btn.title = visible ? "Hide passphrase" : "Show passphrase";
+      btn.setAttribute("aria-label", btn.title);
+      btn.replaceChildren(window.SyzweftIcons.create(visible ? "eye-off" : "eye", { size: 20 }));
     }
+    revealPassphrase(false);
     chatElement("reveal").onclick = () => revealPassphrase(chatElement("pass").type === "password");
 
     function updatePassMeter() {
@@ -2028,7 +2435,238 @@
     chatElement("pass").addEventListener("input", () => { chatElement("unlock-error").textContent = ""; updatePassMeter(); });
     chatElement("confirm").addEventListener("input", () => { chatElement("unlock-error").textContent = ""; });
 
+    const recovery = chatElement("recovery"), accountForm = chatElement("recovery-form");
+    const accountCall = (action, fields = {}) => api("/api/chat/account", {action, ...fields});
+    const accountSubmit = chatElement("recovery-submit"), accountStatus = chatElement("recovery-status");
+    let accountAction, accountPoll, accountSlot="";
+    function passkeyControls(mode, account) {
+      const box = chatElement("passkey"), use = chatElement("use-key");
+      box.hidden = !mode;
+      accountForm.elements.verification.value = "";
+      use.textContent = mode === "login" ? "Use passkey" : "Create passkey";
+      accountForm.elements.verification.placeholder = mode === "login" ? "Only if enabled" : "Paste code from browser";
+      use.onclick = () => {
+        const user = (account || accountForm.elements.account.value).trim().replace(/^@/,"").toLowerCase();
+        if (!/^[a-z0-9_]{3,40}$/.test(user)) { accountStatus.textContent = "Enter your username first."; return; }
+        window.open("https://syzweft-accounts.syzweft.workers.dev/passkey#"+mode+"/"+user,"_blank","noopener,noreferrer");
+        accountStatus.textContent = "Complete the passkey check in your browser and paste the code here.";
+      };
+    }
+    chatElement("recovery-close").onclick = () => recovery.close();
+    recovery.onclose = () => { clearInterval(accountPoll); accountForm.reset(); chatElement("recovery-only").open = false; };
+    function showBackup(data) {
+      if (!data.name || !recovery.open) return;
+      accountAction = "sync";
+      chatElement("recovery-fields").hidden = chatElement("recovery-fields").disabled = true;
+      chatElement("recovery-title").textContent = data.name;
+      if (data.identity_only) {
+        chatElement("recovery-copy").textContent = "Chats and files stay on your devices. To save an encrypted copy, lock chats and choose Device settings → Back up chats.";
+        accountStatus.textContent = "Sign in on another device to sync while both apps are unlocked.";
+        accountAction = "enroll_passkey";
+        passkeyControls("enroll", data.name);
+        accountSubmit.hidden = false;
+        accountSubmit.textContent = "Enable passkey for future logins";
+        return;
+      }
+      chatElement("recovery-copy").textContent = "Automatic while unlocked · Recovery server\n" + data.server;
+      accountStatus.textContent = data.phase + "\n" + (data.last ? new Date(data.last * 1000).toLocaleString() + (" · " + data.files + " saved files") : "No completed backup yet");
+      accountSubmit.textContent = "Back up now";
+      if (!accountPoll) accountPoll = setInterval(() => accountCall("status").then(showBackup).catch(() => recovery.close()), 2500);
+    }
+    function showAccountPassword(visible) {
+      accountForm.elements.secret.type = visible ? "text" : "password";
+      const eye = chatElement("secret-eye");
+      eye.setAttribute("aria-label", visible ? "Hide password" : "Show password");
+      eye.replaceChildren(window.SyzweftIcons.create(visible ? "eye-off" : "eye", {size:20}));
+    }
+    chatElement("secret-eye").onclick = () => showAccountPassword(accountForm.elements.secret.type === "password");
+    accountForm.oninput = () => { if (!accountSubmit.disabled) accountStatus.textContent = ""; };
+    function loginError(error) {
+      const message = error?.message || "";
+      if (/decrypt|unlock device key|incorrect passphrase|wrong password/i.test(message))
+        return "Incorrect password. Try again.";
+      if (/already exists|username unavailable/i.test(message))
+        return "That username is taken. Log in or choose another.";
+      if (/error sending request|timed out|dns error|failed to fetch/i.test(message))
+        return "Can’t reach Syzweft. Check your connection and try again.";
+      return message || "Couldn’t log in. Please try again.";
+    }
+    const deviceOptions = document.querySelector("#chat-unlock > details");
+    const deviceToggle = deviceOptions.querySelector("summary");
+    deviceToggle.append(window.SyzweftIcons.create("settings",{size:20}));
+    chatElement("link-phone").prepend(window.SyzweftIcons.create("qr",{size:20}));
+    document.addEventListener("pointerdown",e=>{
+      if (deviceOptions.open && !deviceOptions.contains(e.target)) deviceOptions.open=false;
+    });
+    document.addEventListener("keydown", e=>{
+      if(e.key==="Escape" && deviceOptions.open){ deviceOptions.open=false; deviceToggle.focus(); }
+    });
+    const serviceOptions = accountCall("options").catch(() => ({managed:false}));
+    async function openRecovery(restore, create = false) {
+      const {managed, identity_only} = await serviceOptions;
+      deviceOptions.open = false;
+      const switcher = chatElement("switch-account");
+      switcher.hidden = !(restore || create);
+      switcher.querySelector("span").textContent = create ? "Already have an account?" : "New to Syzweft?";
+      const swap = switcher.querySelector("button");
+      swap.textContent = create ? "Log in" : "Sign up";
+      swap.onclick = () => {
+        if (accountSubmit.disabled) return;
+        accountForm.elements.secret.value = "";
+        openRecovery(create,restore);
+      };
+      chatElement("login-alternative").hidden = !restore;
+      clearInterval(accountPoll); accountPoll = null;
+      accountAction = create ? "create" : restore ? "restore" : "register";
+      accountStatus.textContent = "";
+      accountSubmit.disabled = false;
+      chatElement("recovery-fields").hidden = chatElement("recovery-fields").disabled = false;
+      const code = accountForm.elements.server;
+      code.parentElement.hidden = code.disabled = managed;
+      code.required = !managed;
+      chatElement("code-label").textContent = restore ? "Host ID or invite code" : "Invite code";
+      showAccountPassword(false);
+      passkeyControls(identity_only && managed ? (restore ? "login" : "create") : "");
+      accountForm.elements.secret.placeholder = create ? "At least 15 characters" : "";
+      accountForm.elements.secret.autocomplete = create ? "new-password" : "current-password";
+      chatElement("secret-label").textContent = create || restore ? "Password" : "Device passphrase";
+      chatElement("recovery-title").textContent = create ? "Sign up" : restore ? "Log in" : "Account & backups";
+      chatElement("recovery-copy").textContent = create
+        ? "Keep your password safe. You’ll need it to recover your chats and it can’t be reset."
+        : restore ? "Moving to this device? Close Syzweft on the old one first. To use both, link your phone instead."
+        : "Save encrypted copies of your chats and downloaded files while unlocked. Mobile data may be used.";
+      chatElement("recovery-only").hidden = !(identity_only && restore);
+      accountForm.elements.standalone.checked = false;
+      if (identity_only) {
+        chatElement("recovery-copy").textContent = restore
+          ? "Keep your original device unlocked to sync chats. This replaces your previous linked device."
+          : "Save your password and passkey for future logins. Neither can be reset. Your username is searchable by default.";
+      }
+      accountSubmit.hidden = false;
+      accountSubmit.textContent = create ? "Sign up" : restore ? "Log in" : identity_only ? "Register this device" : "Enable automatic backups";
+      if (!recovery.open) recovery.showModal();
+      if (restore || create) accountForm.elements.account.focus();
+      if (!restore && !create) try { showBackup(await accountCall("status")); } catch (e) { accountStatus.textContent = loginError(e); }
+    }
+    chatElement("disconnect-device").onclick = () => openConfirm({
+      title: "Disconnect synced device?",
+      message: "Stop future sync. Files already saved there stay on that device.",
+      confirmLabel: "Disconnect",
+      onConfirm: async () => { await chatRequest("disconnect_device"); await refreshChat(); }
+    });
+    chatElement("account").onclick = () => openRecovery(false);
+    chatElement("create-account").onclick = () => openRecovery(false,true);
+    let savedProfile = false;
+    chatElement("back-accounts").onclick = () => {
+      setupUnlock(savedProfile);
+      chatElement("sign-in").focus();
+    };
+    chatElement("local-only").onclick = () => {
+      deviceOptions.open = false;
+      chatElement("unlock").classList.add("local-setup");
+      chatElement("unlock-title").textContent = savedProfile ? "Chats on this PC" : "Set up this PC";
+      chatElement("setup-hint").textContent = savedProfile ? "Enter the password you used on this PC." : "These chats will only be stored here.";
+      chatElement("pass").focus();
+    };
+    chatElement("sign-in").onclick = () => openRecovery(true);
+    recovery.oncancel = e => { if (accountSubmit.disabled) e.preventDefault(); };
+    accountForm.onsubmit = async e => {
+      e.preventDefault();
+      if (accountSubmit.disabled) return;
+      const fields = accountForm.elements, passphrase = fields.secret.value;
+      const name = fields.account.value.trim().replace(/^@/,"").toLowerCase();
+      if (accountAction === "restore" && !fields.standalone.checked && chatElement("direct").checked && !chatElement("recovery-only").hidden) {
+        accountStatus.textContent = "For automatic sync, turn off Direct connections only in Device settings or use the QR code.";
+        return;
+      }
+      const passkey = fields.verification.value.trim();
+      if (!chatElement("passkey").hidden && (accountAction !== "restore" || passkey) && !/^[0-9a-f]{32}$/.test(passkey)) {
+        accountStatus.textContent = "Use your passkey and paste the code here.";
+        return;
+      }
+      if (!["sync","enroll_passkey"].includes(accountAction) && !/^[a-z0-9_]{3,40}$/.test(name)) {
+        accountStatus.textContent = "Use 3–40 letters (a–z), numbers or underscores.";
+        fields.account.focus();
+        return;
+      }
+      if (accountAction === "create" && (Array.from(passphrase).length < 15 || !passphrase.trim())) {
+        accountStatus.textContent = "Choose a password with at least 15 characters.";
+        fields.secret.focus();
+        return;
+      }
+      accountSubmit.disabled = chatElement("link-phone").disabled = chatElement("recovery-close").disabled = true;
+      accountStatus.textContent = accountAction === "restore" ? "Logging in…" : "Connecting…";
+      try {
+        const data = await accountCall(accountAction, {name, passkey, standalone:fields.standalone.checked, server:fields.server.disabled ? "" : fields.server.value.trim(), passphrase});
+        accountForm.reset();
+        if (data.enrolled) {
+          accountStatus.textContent = "Passkey enabled. Keep it and your password for future logins.";
+          passkeyControls("");
+          accountSubmit.hidden = true;
+        } else if (data.restored || data.created) {
+          accountSlot = data.slot || "";
+          const network = { direct_only: chatElement("direct").checked, relay_url: chatElement("relay-url").value.trim() };
+          const snapshot = await api("/api/chat/start", {passphrase, network, slot:accountSlot, foreground:chatIsForeground()});
+          recovery.close();
+          setupUnlock(true);
+          showChat(snapshot);
+          syncChatFocus();
+        } else showBackup(data);
+      } catch (e) { accountStatus.textContent = loginError(e); }
+      finally { accountSubmit.disabled = chatElement("link-phone").disabled = chatElement("recovery-close").disabled = false; }
+    };
+
+    const archiveDialog = chatElement("archive-dialog"), archiveForm = chatElement("archive-form");
+    const archiveStatus = chatElement("archive-status"), archiveButton = chatElement("archive");
+    const archiveSubmit = chatElement("archive-submit"), archiveClose = chatElement("archive-close");
+    archiveClose.onclick = () => archiveDialog.close();
+    archiveDialog.oncancel = event => { if (archiveSubmit.disabled) event.preventDefault(); };
+    archiveDialog.onclose = () => archiveForm.reset();
+    archiveButton.onclick = () => {
+      deviceOptions.open=false;
+      const restore = archiveButton.dataset.action === "restore";
+      chatElement("archive-title").textContent = archiveButton.textContent;
+      chatElement("archive-copy").textContent = restore
+        ? "Choose your .age backup and enter the password you used to make it. Stop using the old installation first."
+        : "Save an encrypted copy of your identity, chats and downloaded files. Keep the file and password safe. You can upload the file to your own Drive.";
+      archiveStatus.textContent = "";
+      archiveSubmit.hidden = false;
+      archiveSubmit.textContent = restore ? "Choose backup" : "Choose where to save";
+      archiveDialog.showModal();
+    };
+    archiveForm.onsubmit = async event => {
+      event.preventDefault();
+      if (archiveSubmit.disabled || archiveSubmit.hidden) return;
+      const restore = archiveButton.dataset.action === "restore";
+      archiveSubmit.disabled = archiveClose.disabled = true;
+      archiveStatus.textContent = "";
+      try {
+        const name = "Syzweft-" + new Date().toISOString().slice(0,10) + ".age";
+        const {path} = await api("/api/pick", {save: !restore, name: restore ? "" : name});
+        if (!path) return;
+        archiveStatus.textContent = restore ? "Restoring chats…" : "Encrypting backup…";
+        await api("/api/chat/archive", {path, restore, slot:accountSlot, passphrase:archiveForm.elements.password.value});
+        archiveForm.reset();
+        if (restore) { location.reload(); return; }
+        archiveSubmit.hidden = true;
+        archiveStatus.textContent = "Backup saved. Make another copy after new messages arrive.";
+      } catch (e) { archiveStatus.textContent = e.message; }
+      finally { archiveSubmit.disabled = archiveClose.disabled = false; }
+    };
+
     function setupUnlock(hasIdentity) {
+      archiveButton.dataset.action = hasIdentity ? "backup" : "restore";
+      archiveButton.textContent = hasIdentity ? "Back up chats" : "Restore from backup";
+      serviceOptions.then(options => { archiveButton.hidden = !options.archive; });
+      savedProfile = hasIdentity;
+      deviceOptions.open = false;
+      chatElement("pass").value = "";
+      chatElement("local-only").hidden = false;
+      chatElement("saved-link").hidden = !hasLinked;
+      chatElement("unlock-label").textContent = "Password";
+      chatElement("unlock").classList.remove("local-setup");
+      chatElement("local-only").textContent = hasIdentity ? "Open saved chats" : "Use this PC offline";
+      if (recovery.open) recovery.close();
       chatElement("confirm-field").hidden = hasIdentity;
       chatElement("pass-meter").hidden = hasIdentity;
       chatElement("pass-bars").hidden = hasIdentity;
@@ -2036,12 +2674,9 @@
       chatElement("confirm").value = "";
       chatElement("unlock-error").textContent = "";
       revealPassphrase(false);
-      chatElement("unlock-title").textContent = hasIdentity ? "Unlock chats" : "Set up Syzweft";
-      chatElement("unlock-submit").textContent = hasIdentity ? "Unlock" : "Set up this device";
-      chatElement("setup-hint").hidden = false;
-      chatElement("setup-hint").textContent = hasIdentity
-        ? "Enter your passphrase to open chats on this device."
-        : "Choose a passphrase to protect your chats. Keep it safe.";
+      chatElement("unlock-title").textContent = "Welcome to Syzweft";
+      chatElement("unlock-submit").textContent = hasIdentity ? "Open chats" : "Set up this PC";
+      chatElement("setup-hint").textContent = "Private messages across your devices.";
       const input = chatElement("pass");
       input.placeholder = hasIdentity ? "" : "At least 12 characters";
       input.autocomplete = hasIdentity ? "current-password" : "new-password";
@@ -2051,6 +2686,7 @@
 
     chatElement("unlock").onsubmit = async (event) => {
       event.preventDefault();
+      if (!chatElement("unlock").classList.contains("local-setup")) return;
       const submit = chatElement("unlock-submit");
       if (submit.disabled) return;
       const unlockErr = chatElement("unlock-error");
@@ -2060,7 +2696,7 @@
       const confirm = chatElement("confirm");
       submit.disabled = true;
       try {
-        if (confirm.required && Array.from(passphrase).length < 12) { field.focus(); throw new Error("Use at least 12 characters."); }
+        if (confirm.required && Array.from(passphrase).length < 15) { field.focus(); throw new Error("Use at least 12 characters."); }
         if (confirm.required && confirm.value !== passphrase) { confirm.select(); throw new Error("Passphrases don’t match. Try again."); }
         confirm.value = "";
         revealPassphrase(false);
@@ -2071,12 +2707,12 @@
           direct_only: chatElement("direct").checked,
           relay_url: chatElement("relay-url").value.trim(),
         };
-        showChat(await api("/api/chat/start", { passphrase, network, foreground: chatIsForeground() }));
+        showChat(await api("/api/chat/start", { passphrase, network, slot:accountSlot, foreground: chatIsForeground() }));
         setStatus("chat-status", "");
         await refreshChat();
       } catch (error) {
         setStatus("chat-status", "");
-        unlockErr.textContent = error.message;
+        unlockErr.textContent = loginError(error);
         submit.disabled = !chatElement("pass").value.trim();
       }
     };
@@ -2162,7 +2798,12 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "quiet-btn";
-      button.textContent = label;
+      const symbol = {"Rename":"edit","Shared media":"image","Save name":"check","Remove":"trash","Make admin":"shield","Remove admin":"shield","Add member":"user-plus","Leave group":"back","Delete group here":"trash"}[label];
+      button.setAttribute("aria-label",label);
+      button.title=label;
+      if (symbol) button.append(iconSvg(symbol,17));
+      button.append(label);
+      if (label.startsWith("Delete") || label==="Remove") button.classList.add("group-danger");
       button.onclick = run;
       return button;
     }
@@ -2184,7 +2825,17 @@
         if (!dialog.open) return;
         chatElement("group-dialog-title").textContent = details.label;
         const roles = { owner: "Owner", admin: "Admin", member: "Member", former_member: "Former member" };
-        chatElement("group-role").textContent = roles[details.role];
+        chatElement("group-role").textContent = roles[details.role]+" · "+details.members.length+" members";
+        chatElement("group-dialog-title").prepend(iconSvg("users",22));
+        const actions = document.createElement("div");
+        actions.className = "group-shortcuts";
+        actions.append(groupControl("Shared media", () => {dialog.close(); sharedFiles(group);}));
+        controls.append(actions);
+        const section = text => {
+          const heading = document.createElement("h3");
+          heading.textContent = text;
+          controls.append(heading);
+        };
         async function change(spec, confirmation) {
           const execute = async () => {
             feedback.hidden = true;
@@ -2208,9 +2859,16 @@
           name.value = details.label;
           name.maxLength = 64;
           name.style.flex = "1";
+          row.hidden=true;
+          name.setAttribute("aria-label","Group name");
+          actions.append(groupControl("Rename",()=>{row.hidden=!row.hidden; if(!row.hidden)name.select();}));
           row.append(name, groupControl("Save name", () => change({ type: "rename", label: name.value })));
           controls.append(row);
         }
+        section("Members");
+        const roster=document.createElement("div");
+        roster.className="group-roster";
+        controls.append(roster);
         for (const member of details.members) {
           const row = document.createElement("div");
           row.className = "settings-row";
@@ -2221,28 +2879,70 @@
           }
           label.style.flex = "1";
           label.style.textAlign = "left";
-          label.textContent = `${member.label}${member.is_self ? " (you)" : ""} · ${roles[member.role]}`;
-          row.append(label);
+          const face = document.createElement("div");
+          face.className="chat-avatar";
+          decorateAvatar(face,member);
+          const role = document.createElement("small");
+          role.textContent=roles[member.role];
+          label.textContent=member.label+(member.is_self?" (you)":"");
+          label.append(role);
+          label.className="member-name";
+          row.append(face,label);
+          const options=document.createElement("details");
+          const toggle=document.createElement("summary");
+          toggle.setAttribute("aria-label","Manage "+member.label);
+          toggle.append(iconSvg("more",20));
+          const menu=document.createElement("div");
+          options.append(toggle,menu);
+          options.ontoggle=()=>{if(options.open) roster.querySelectorAll("details[open]").forEach(el=>{if(el!==options)el.open=false;});};
           if (details.role === "owner" && !member.is_self) {
             const enabled = member.role !== "admin";
-            row.append(groupControl(enabled ? "Make admin" : "Remove admin", () => change({ type: "set_admin", member: member.id, enabled })));
+            menu.append(groupControl(enabled ? "Make admin" : "Remove admin", () => change({ type: "set_admin", member: member.id, enabled })));
           }
           if (member.role !== "owner" && !member.is_self && (details.role === "owner" || (details.role === "admin" && member.role === "member"))) {
-            row.append(groupControl("Remove", () => change({ type: "remove", member: member.id }, `Remove ${member.label}?`)));
+            menu.append(groupControl("Remove", () => change({ type: "remove", member: member.id }, `Remove ${member.label}?`)));
           }
-          controls.append(row);
+          if(menu.children.length) row.append(options);
+          roster.append(row);
         }
         if (details.add_candidates.length) {
-          const row = document.createElement("div");
-          row.className = "actions";
-          const select = document.createElement("select");
-          for (const candidate of details.add_candidates) select.add(new Option(candidate.label, candidate.id));
-          row.append(select, groupControl("Add member", () => change({ type: "add", member: select.value })));
-          controls.append(row);
+          const invite = document.createElement("details");
+          invite.className="invite-members";
+          const summary = document.createElement("summary");
+          summary.append(iconSvg("user-plus",19),"Add members",iconSvg("chevron-down",16));
+          invite.append(summary);
+          for (const person of details.add_candidates) {
+            const choice = document.createElement("button");
+            choice.type="button";
+            const face = document.createElement("span");
+            face.className="chat-avatar";
+            decorateAvatar(face,person);
+            choice.append(face,person.label,iconSvg("plus",18));
+            choice.onclick=()=>change({type:"add",member:person.id});
+            invite.append(choice);
+          }
+          controls.append(invite);
         }
+        controls.onclick = event => {
+          for (const menu of roster.querySelectorAll("details[open]"))
+            if (!menu.contains(event.target)) menu.open=false;
+        };
+        section("Group settings");
         if (["member", "admin"].includes(details.role)) {
           controls.append(groupControl("Leave group", () => change({ type: "leave" }, "Leave this group?")));
         }
+        controls.append(groupControl("Delete group here", () => openConfirm({
+          title:"Delete group on this device?", confirmLabel:"Delete",
+          message:"Removes this chat, its files and call history here. Other members keep their copies. This does not leave or disband the group.",
+          onConfirm:async () => {
+            try {
+              await chatRequest("delete_contact",{target:group});
+              dialog.close();
+              if (selectedPeer === group) selectChat(null);
+              await refreshChat();
+            } catch (error) { feedback.hidden=false; feedback.textContent=error.message; }
+          }
+        })));
       } catch (error) {
         chatElement("group-role").textContent = "";
         setStatus("chat-group-error", error.message, "err");
@@ -2270,9 +2970,8 @@
       if (!chatSession?.device_id) return;
       try {
         await navigator.clipboard.writeText(chatSession.device_id);
-        const btn = chatElement("copy-id");
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = "Copy"; }, 1800);
+        copyFeedback(true);
+        setTimeout(() => copyFeedback(false), 1800);
         setStatus("chat-status", "Device ID copied.", "ok");
       } catch (error) { setStatus("chat-status", error.message, "err"); }
     };
@@ -2282,6 +2981,8 @@
     chatElement("privacy").onclick = () => {
       const privacy = chatSession?.privacy;
       if (!privacy) return;
+      chatElement("discovery-row").hidden = !chatSession.account_name || chatSession.linked_device;
+      chatElement("discoverable").checked = !!chatSession.discoverable;
       chatElement("privacy-typing").checked = privacy.typing;
       chatElement("privacy-receipts").checked = privacy.receipts;
       const bCount = chatSession?.blocked_contacts?.length ?? 0;
@@ -2290,6 +2991,10 @@
     };
     chatElement("privacy-form").onsubmit = event => chatForm(event, async () => {
       const privacy = { typing: chatElement("privacy-typing").checked, receipts: chatElement("privacy-receipts").checked };
+      const discoverable = chatElement("discoverable").checked;
+      if (!chatElement("discovery-row").hidden && discoverable !== chatSession.discoverable) {
+        await chatRequest("set_discovery", { discoverable });
+      }
       await chatRequest("set_privacy", { privacy });
       if (!privacy.typing) showTyping([]);
       await refreshChat();
@@ -2344,7 +3049,12 @@
     chatElement("privacy-blocked").onclick = openBlockedPane;
 
     let myDraftAvatar = "";
+    for (const field of ["my-name", "my-handle", "my-bio"]) chatElement(field).oninput = syncMyProfilePreview;
     function syncMyProfilePreview() {
+      chatElement("preview-name").textContent = chatElement("my-name").value.trim() || "Me";
+      const handle = chatElement("my-handle").value.trim().replace(/^@/, "");
+      chatElement("preview-handle").textContent = handle ? "@" + handle : "";
+      chatElement("bio-count").textContent = [...chatElement("my-bio").value].length + " / 160 · Visible to contacts";
       const myName = chatElement("my-name").value.trim() || chatSession?.profile?.name || "Me";
       decorateAvatar(chatElement("my-profile-avatar"), { id: chatSession?.device_id || "", label: myName, avatar: myDraftAvatar, is_self: true });
       chatElement("my-avatar-clear").hidden = !myDraftAvatar;
@@ -2355,6 +3065,7 @@
       myDraftAvatar = prof.avatar || "";
       chatElement("my-name").value = prof.name || "";
       chatElement("my-handle").value = prof.handle || "";
+      chatElement("my-handle").readOnly = !!chatSession.account_name || chatSession.linked_device;
       chatElement("my-bio").value = prof.bio || "";
       chatElement("my-profile-form").querySelector("[data-form-status]").textContent = "";
       syncMyProfilePreview();
@@ -2367,13 +3078,8 @@
       const file = event.target.files?.[0];
       event.target.value = "";
       if (!file) return;
-      const bmp = await createImageBitmap(file).catch(() => null);
-      if (!bmp) return;
-      const side = Math.min(bmp.width, bmp.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 160;
-      canvas.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 160, 160);
-      bmp.close();
+      const canvas = await editPhoto(file,true).catch(() => null);
+      if (!canvas) return;
       for (const q of [0.82, 0.66, 0.5, 0.35]) {
         const uri = canvas.toDataURL("image/jpeg", q);
         if (uri.length <= 22000 || q === 0.35) { myDraftAvatar = uri; break; }
@@ -2480,9 +3186,25 @@
         grid.className = "gallery";
         fileList.append(grid);
         const matches = files.filter(m => category(m.attachment) === tab);
+        grid.hidden = tab === "Docs" || !matches.length;
+        status.hidden = matches.length > 0;
         status.textContent = matches.length ? "" : "No " + tab.toLowerCase() + " in these messages.";
+        let previousMonth;
         for (const m of matches.reverse()) {
-          if (tab !== "Docs" && m.attachment.length <= 1073741824) { grid.append(previewCard(peer, m)); continue; }
+          const month = new Date(m.time * 1000).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+          if (month !== previousMonth) {
+            const heading = document.createElement("h3");
+            heading.textContent = month;
+            heading.className = "gallery-month";
+            (tab === "Docs" ? fileList : grid).append(heading);
+            previousMonth = month;
+          }
+          if (tab !== "Docs" && m.attachment.length <= 1073741824) {
+            const card = previewCard(peer, m);
+            card.title = m.attachment.name + " · " + new Date(m.time * 1000).toLocaleDateString();
+            grid.append(card);
+            continue;
+          }
           const file = m.attachment;
           const row = document.createElement("div");
           row.className = "file-row";
@@ -2494,14 +3216,15 @@
           const title = document.createElement("strong");
           title.textContent = file.name;
           const info = document.createElement("small");
-          info.style.color = "var(--text-secondary)";
+          info.style.color = "var(--syz-text-secondary)";
           info.textContent = (m.outgoing ? "You · " : "Received · ") + fileSize(file.length);
           details.append(title, info);
           row.append(type, details);
-          if (!m.outgoing) {
+          attachReader(row,peer,m);
+          if (!m.outgoing || !isGroup(peer)) {
             const aKey = `${peer}:${m.author ?? ""}:${m.id}`;
             const saved = savedAttachments.has(aKey);
-            const save = fileButton(saved ? "Saved" : "Save", () => saveChatFile(peer, m.author, m.id, file.name, save), "quiet-btn chat-save");
+            const save = fileButton(saved ? "Saved" : "Save", () => saveChatFile(peer, m.author, m.id, file.name, save, !!m.outgoing), "quiet-btn chat-save");
             if (saved) save.dataset.saved = "true";
             save.dataset.attachment = aKey;
             row.append(save);
@@ -2514,14 +3237,14 @@
       } catch (error) { status.textContent = error.message; }
     }
 
-    async function chooseFile(peer, dropped = null) {
+    async function chooseFile(peer, dropped = null, category = "file") {
       const button = chatElement("attach");
       if (!peer || button.disabled) return;
       button.disabled = true;
       try {
         const picked = dropped ? { name: dropped.name, size: dropped.size, file: dropped }
-          : await api("/api/pick", { save: false });
-        if (!picked?.path && !dropped) return;
+          : await api("/api/pick", { save: false, category });
+        if (!chatSession || peer !== selectedPeer || (!picked?.path && !dropped)) return;
         const name = dropped ? dropped.name : picked.path.split(/[\\/]/).pop();
         const objectUrl = dropped && dropped.type && (dropped.type.startsWith("image/") || dropped.type.startsWith("video/"))
           ? URL.createObjectURL(dropped) : null;
@@ -2538,7 +3261,44 @@
       } catch (error) { setStatus("chat-status", error.message, "err"); }
       finally { button.disabled = false; }
     }
-    chatElement("attach").onclick = () => chooseFile(selectedPeer);
+    function closeAttachmentMenu() {
+      chatElement("attach-menu").hidden = true;
+      chatElement("attach").setAttribute("aria-expanded", "false");
+    }
+    const attachmentMenu = chatElement("attach-menu");
+    for (const [category, label, icon] of [
+      ["photo", "Photo", "image"], ["video", "Video", "video"],
+      ["audio", "Audio", "waveform"], ["file", "File", "file"],
+    ]) {
+      const option = fileButton(label, () => {
+        closeAttachmentMenu();
+        if (category === "photo") {
+          const peer = selectedPeer;
+          const picker = document.createElement("input");
+          picker.type = "file";
+          picker.accept = "image/*";
+          picker.onchange = () => {
+            const file = picker.files[0];
+            if (file && peer === selectedPeer) chooseFile(peer,file,category);
+          };
+          picker.click();
+        } else chooseFile(selectedPeer, null, category);
+      }, "attach-choice");
+      option.dataset.category = category;
+      option.prepend(iconSvg(icon, 21));
+      attachmentMenu.append(option);
+    }
+    chatElement("attach").onclick = () => {
+      if (!attachmentMenu.hidden) return closeAttachmentMenu();
+      attachmentMenu.hidden = false;
+      chatElement("attach").setAttribute("aria-expanded", "true");
+      attachmentMenu.firstElementChild.focus({ preventScroll: true });
+    };
+    for (const type of ["pointerdown", "focusin"]) {
+      document.addEventListener(type, event => {
+        if (!attachmentMenu.hidden && !event.target.closest(".attachment-anchor")) closeAttachmentMenu();
+      });
+    }
 
     async function sendPendingUploads(labelBtn) {
       if (!pendingUploads.length || !selectedPeer) return;
@@ -2584,7 +3344,7 @@
     function openContactProfile(id) {
       if (!id || !chatSession) return;
       const s = chatSummary(id);
-      const display = s?.label || `Contact ${id.slice(0, 8)}`;
+      const display = s?.label || "New contact";
       const blocked = Boolean(s?.blocked);
       const muted = Boolean(s?.muted);
       decorateAvatar(chatElement("cp-avatar"), { id, label: display, avatar: s?.avatar || "", is_self: false });
@@ -2598,7 +3358,15 @@
       const bEl = chatElement("cp-bio");
       bEl.hidden = !s?.bio;
       bEl.textContent = s?.bio || "";
-      chatElement("cp-id").textContent = id;
+      const identity = chatElement("cp-id");
+      identity.textContent = id.slice(0, 8) + "…" + id.slice(-8);
+      identity.title = "Copy full device ID";
+      identity.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(id);
+          identity.textContent = "Device ID copied";
+        } catch { identity.textContent = id; }
+      };
       chatElement("cp-voice").hidden = blocked;
       chatElement("cp-video").hidden = blocked;
       chatElement("cp-mute").querySelector("span").textContent = muted ? "Unmute" : "Mute";
@@ -2675,7 +3443,7 @@
       openConfirm({ title: `Delete ${s.label}`, message: "Remove this contact and all local history?", confirmLabel: "Delete", onConfirm: async () => { await chatRequest("delete_contact", { target: selectedPeer }); selectChat(null); await refreshChat(); } });
     };
 
-    async function saveChatFile(peer, author, id, name, button) {
+    async function saveChatFile(peer, author, id, name, button, outgoing = false) {
       const aKey = `${peer}:${author ?? ""}:${id}`;
       if (attachmentSaves.has(aKey)) return;
       attachmentSaves.add(aKey);
@@ -2686,7 +3454,7 @@
         button.textContent = "Saving…";
         setStatus("chat-status", `Saving ${name}…`);
         if (isGroup(peer)) await chatRequest("save_group_file", { group: peer, author, id, path });
-        else await chatRequest("save_file", { peer, id, path });
+        else await chatRequest("save_file", { peer, id, path, outgoing });
         savedAttachments.add(aKey);
         document.querySelectorAll("[data-attachment]").forEach((ctrl) => {
           if (ctrl.dataset.attachment === aKey) { ctrl.textContent = "Saved"; ctrl.dataset.saved = "true"; }
@@ -2715,6 +3483,8 @@
         pendingDraft = { peer, text, reply_to, quoteKey, id: crypto.randomUUID().replaceAll("-", "") };
       }
       const draft = pendingDraft;
+      const originalReply = replies.get(peer);
+      const generation = chatGeneration;
       if (selectedPeer === peer) {
         chatElement("text").value = "";
         if (drafts.get(peer) === text) drafts.delete(peer);
@@ -2729,8 +3499,16 @@
         if (pendingDraft === draft) pendingDraft = null;
         await refreshChat();
       } catch (err) {
-        if (selectedPeer === peer && !chatElement("text").value) {
+        if (generation !== chatGeneration) return;
+        if (chatSession && selectedPeer !== peer && !drafts.has(peer)) {
+          drafts.set(peer, text);
+          if (originalReply && !replies.has(peer)) replies.set(peer, originalReply);
+        } else if (chatSession && selectedPeer === peer && !chatElement("text").value) {
           chatElement("text").value = text;
+          if (originalReply && !replies.has(peer)) {
+            replies.set(peer, originalReply);
+            updateReplyDraft();
+          }
           syncComposerState();
         }
         throw err;
@@ -2744,6 +3522,127 @@
       }
     };
 
+    const linkDialog = chatElement("companion");
+    const linkState = chatElement("companion-state");
+    const linkQR = chatElement("companion-qr");
+    const linkRetry = chatElement("companion-retry");
+    const companionCall = (action,network,password) => api("/api/chat/companion",{action,network,password});
+    const deviceForm=chatElement("device-form"), devicePassword=chatElement("device-pass");
+    let hasLinked=false, resumePC=false, linkTimer, linked=false, qrGeneration=0;
+    const linkClose=linkDialog.querySelector('[aria-label="Close"]');
+    const deviceSubmit=chatElement("device-submit");
+    function showPCPassword(resume) {
+      resumePC=resume;
+      linkQR.hidden=linkRetry.hidden=true;
+      linkQR.width=0;
+      deviceForm.hidden=false;
+      devicePassword.value="";
+      devicePassword.autocomplete=resume?"current-password":"new-password";
+      devicePassword.placeholder=resume?"":"At least 12 characters";
+      devicePassword.minLength=resume?1:12;
+      chatElement("link-title").textContent=resume?"Saved chats":"Phone verified";
+      chatElement("device-label").textContent=resume?"PC password":"Set a password for this PC";
+      deviceSubmit.textContent=resume?"Open chats":"Finish login";
+      chatElement("device-switch").hidden=!resume;
+      linkState.textContent=resume?"Your phone can be offline.":"This password protects chats saved on this PC. You’ll only set it once.";
+      if(!linkDialog.open)linkDialog.showModal();
+      devicePassword.focus();
+    }
+    function enterLinkedChat(snapshot){
+      hasLinked=linked=true;
+      chatElement("saved-link").hidden=false;
+      linkDialog.close();
+      showChat(snapshot);
+      syncChatFocus();
+    }
+    deviceForm.onsubmit=async e=>{
+      e.preventDefault();
+      if(deviceSubmit.disabled) return;
+      const password=devicePassword.value;
+      devicePassword.value="";
+      deviceSubmit.disabled=linkClose.disabled=true;
+      try{
+        const network={direct_only:chatElement("direct").checked,relay_url:chatElement("relay-url").value.trim()};
+        if(resumePC) {
+          enterLinkedChat(await api("/api/chat/start",{passphrase:password,network,linked:true,foreground:chatIsForeground()}));
+        } else {
+          const {status}=await companionCall("protect",network,password);
+          if(status!=="connected") throw new Error("Login expired. Scan a fresh code.");
+          enterLinkedChat(await chatRequest("snapshot"));
+        }
+      }catch(err){linkState.textContent=loginError(err);devicePassword.focus();}
+      finally{deviceSubmit.disabled=linkClose.disabled=false;}
+    };
+    linkDialog.oncancel = e=>{if (deviceSubmit.disabled) e.preventDefault();};
+    linkDialog.onclose = () => {
+      ++qrGeneration;
+      clearTimeout(linkTimer);
+      linkQR.width=0;
+      devicePassword.value="";
+      if (!linked && !resumePC) companionCall("cancel").catch(()=>{});
+    };
+    async function linkPhone() {
+      if(accountSubmit.disabled || deviceSubmit.disabled) return;
+      clearTimeout(linkTimer);
+      const generation=++qrGeneration;
+      const active=()=>linkDialog.open && generation===qrGeneration;
+      if(recovery.open)recovery.close();
+      linked=resumePC=false;
+      deviceForm.hidden=true;
+      devicePassword.value="";
+      chatElement("link-title").textContent="Log in with QR code";
+      if (!linkDialog.open) linkDialog.showModal();
+      linkState.textContent="Preparing a secure code…";
+      linkQR.hidden=linkRetry.hidden=true;
+      try {
+        const {qr}=await companionCall("qr",{
+          direct_only:chatElement("direct").checked,
+          relay_url:chatElement("relay-url").value.trim()
+        });
+        if (!active()) return;
+        const scale=6, ctx=linkQR.getContext("2d");
+        linkQR.width=linkQR.height=(qr.width+8)*scale;
+        ctx.fillStyle="white"; ctx.fillRect(0,0,linkQR.width,linkQR.height);
+        ctx.fillStyle="black";
+        for(let i=0;i<qr.modules.length;i++) if(qr.modules[i]==="1")
+          ctx.fillRect((4+i%qr.width)*scale,(4+Math.floor(i/qr.width))*scale,scale,scale);
+        linkQR.hidden=false;
+        const deadline=Date.now()+120000;
+        async function poll(){
+          if(!active())return;
+          try {
+            const {status}=await companionCall("status");
+            if(!active())return;
+            if(status==="protect"){showPCPassword(false);return;}
+            const seconds=Math.ceil((deadline-Date.now())/1000);
+            if((seconds<=0 && status!=="syncing") || status==="expired" || status==="offline"){
+              linkQR.hidden=true;linkRetry.hidden=false;
+              linkState.textContent="Code expired. Get a new code to continue.";
+              return;
+            }
+            linkQR.hidden=status==="syncing";
+            linkState.textContent=status==="syncing"?"Syncing chats…":"On your phone, open Settings → Linked desktop and scan this code. Expires in "+seconds+"s.";
+          } catch(e) {if(active())linkState.textContent="Reconnecting…";}
+          if(active())linkTimer=setTimeout(poll,1000);
+        }
+        await poll();
+      }catch(e){ if(active()){linkState.textContent=loginError(e);linkRetry.hidden=false;} }
+    }
+    chatElement("link-phone").onclick=linkPhone;
+    chatElement("device-switch").onclick=linkPhone;
+    chatElement("saved-link").onclick=()=>{
+      deviceOptions.open=false;
+      linked=false;
+      showPCPassword(true);
+    };
+    linkRetry.onclick=linkPhone;
+    window.addEventListener("pagehide",()=>{
+      if (chatSession) fetch("/api/chat/focus", {method:"POST", keepalive:true,
+        headers:{"Content-Type":"application/json","X-Syzweft-Token":TOKEN},
+        body:JSON.stringify({foreground:false,target:""})}).catch(()=>{});
+      if (chatSession?.companion || linkDialog.open)
+        fetch("/api/chat/companion",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json","X-Syzweft-Token":TOKEN},body:JSON.stringify({action:"cancel"})}).catch(()=>{});
+    });
     async function doLock() {
       try {
         cleanupInline();
@@ -2755,6 +3654,7 @@
         clearPendingUploads();
         exitMultiSelect();
         await api("/api/chat/lock", {});
+        if (chatSession?.companion || chatSession?.linked_device) { location.reload(); return; }
         chatGeneration += 1;
         document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
         chatSession = null;
@@ -2765,24 +3665,28 @@
         chatElement("group-members").replaceChildren();
         filterChats("all");
         chatElement("search").value = "";
+        resetDirectory();
         chatElement("layout").classList.remove("has-thread");
         chatElement("file-list").replaceChildren();
         chatElement("log").replaceChildren();
         chatElement("find-query").value = "";
         drafts.clear();
+        readingPositions.clear();
         replies.clear();
         updateReplyDraft();
         chatElement("contacts").replaceChildren();
         chatElement("panel").hidden = true;
         chatElement("rail-lock").hidden = true;
         activateTab("chat");
+        if(accountSlot){location.reload();return;}
         setupUnlock(true);
         chatElement("unlock").hidden = false;
         chatElement("add").reset();
         document.getElementById("sidebar-id").textContent = "Unlock identity to view ID";
-        setStatus("chat-status", "Messages locked on this device.");
+        setStatus("chat-status", "");
       } catch (error) { setStatus("chat-status", error.message, "err"); }
     }
+    chatElement("exit-link").onclick = doLock;
     chatElement("lock").onclick = doLock;
     chatElement("rail-lock").onclick = doLock;
 
@@ -2810,7 +3714,10 @@
     (async () => {
       try {
         const info = await api("/api/status");
-        setupUnlock(info.has_identity);
+        hasLinked=info.has_linked;
+
+        accountSlot = info.account_slot || "";
+        setupUnlock(info.has_identity || !!accountSlot);
         chatElement("direct").checked = Boolean(info.chat_network?.direct_only);
         chatElement("relay-url").value = info.chat_network?.relay_url ?? "";
         syncRelayOptions();
@@ -2924,7 +3831,7 @@
         list.innerHTML = res.jobs.map((j) => `
           <div class="file-row">
             <strong>${j.id}</strong>
-            <span style="flex:1;color:var(--text-secondary);font-size:12px;">${j.delivered ? "delivered" : "pending"} · ${j.to} · ${j.format}${j.name ? ` · ${j.name}` : ""}</span>
+            <span style="flex:1;color:var(--syz-text-secondary);font-size:12px;">${j.delivered ? "delivered" : "pending"} · ${j.to} · ${j.format}${j.name ? ` · ${j.name}` : ""}</span>
             ${j.delivered ? "" : `<button class="field-action" type="button" onclick="document.getElementById('retry-job').value='${j.id}'">Select</button>`}
           </div>
         `).join("");

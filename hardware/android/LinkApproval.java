@@ -50,7 +50,6 @@ public final class LinkApproval extends Activity {
         setContentView(scroll);
         android.widget.ImageView mark = new android.widget.ImageView(this);
         mark.setImageResource(R.drawable.chat_brand);
-        mark.setColorFilter(SyzweftDesign.CRIMSON_BRIGHT);
         screen.addView(mark, new LinearLayout.LayoutParams(padding * 2, padding * 2));
 
         TextView title = text(screen, "Link your laptop", 26);
@@ -79,7 +78,7 @@ public final class LinkApproval extends Activity {
             approve.setTextColor(getColor(R.color.chat_on_primary));
             approve.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             approve.setTextSize(15);
-            approve.setBackground(SyzweftDesign.pressable(this, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_MD, true));
+            approve.setBackground(SyzweftDesign.pressable(this, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_MD, true));
             SpringEngine.attachPress(approve);
             approve.setStateListAnimator(null);
             approve.setMinimumHeight(Math.round(48 * dp));

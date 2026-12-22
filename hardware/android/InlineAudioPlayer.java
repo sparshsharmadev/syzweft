@@ -312,14 +312,14 @@ final class InlineAudioPlayer {
         boolean failed = !active && failedKeys.containsKey(slot.boundKey);
 
         int btnFill = slot.outgoing
-            ? SyzweftDesign.alpha(SyzweftDesign.ON_CRIMSON, 36)
-            : SyzweftDesign.CRIMSON;
-        int btnTint = slot.outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.ON_CRIMSON;
-        int waveActive = slot.outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.CRIMSON_BRIGHT;
+            ? SyzweftDesign.alpha(SyzweftDesign.ON_BUBBLE, 36)
+            : SyzweftDesign.ACCENT;
+        int btnTint = slot.outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.ACTION_INK;
+        int waveActive = slot.outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.ACCENT_BRIGHT;
         int waveIdle = slot.outgoing
-            ? SyzweftDesign.alpha(SyzweftDesign.ON_CRIMSON, 95)
+            ? SyzweftDesign.alpha(SyzweftDesign.ON_BUBBLE, 95)
             : SyzweftDesign.alpha(SyzweftDesign.TEXT_SECONDARY, 110);
-        int clockColor = slot.outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.TEXT_SECONDARY;
+        int clockColor = slot.outgoing ? SyzweftDesign.ON_BUBBLE_MUTED : SyzweftDesign.TEXT_SECONDARY;
 
         String iconState = (slot.outgoing ? "o:" : "i:") + (running ? "pause" : loading ? "loading" : failed ? "retry" : "play");
         if (!iconState.equals(slot.lastIconState)) {
@@ -328,7 +328,7 @@ final class InlineAudioPlayer {
             int iconRes = running ? R.drawable.chat_pause
                 : failed ? R.drawable.chat_retry
                 : R.drawable.chat_play;
-            int tint = failed ? (slot.outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.STATE_ERROR) : btnTint;
+            int tint = failed ? (slot.outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.STATE_ERROR) : btnTint;
             Drawable d = SyzweftDesign.icon(host, iconRes, tint);
             slot.playBtn.setImageDrawable(d);
             slot.playBtn.setAlpha(loading ? 0.55f : 1f);
@@ -363,7 +363,7 @@ final class InlineAudioPlayer {
         private PlayerSlot slot;
         private float[] peaks = PLACEHOLDER_PEAKS;
         private float progress;
-        private int activeColor = SyzweftDesign.CRIMSON_BRIGHT;
+        private int activeColor = SyzweftDesign.ACCENT_BRIGHT;
         private int idleColor = SyzweftDesign.TEXT_TERTIARY;
         private boolean scrubbing;
         private float scrubFraction;

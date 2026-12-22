@@ -31,8 +31,8 @@ from android_auditors import (  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC_MATRIX_PATH = Path(__file__).resolve().parent / "spec_matrix.json"
-DEFAULT_ADB = "/home/sparsh-dev/Android/Sdk/platform-tools/adb"
-DEFAULT_SERIAL = "10BCCZ0KKQ0000T"
+DEFAULT_ADB = "adb"
+DEFAULT_SERIAL = "auto"
 DEFAULT_ARTIFACTS = REPO_ROOT / "target" / "e2e-screenshots" / "android"
 DEFAULT_TMP_BASE = REPO_ROOT / "target" / "e2e-tmp"
 E2E_PASSPHRASE = "correct-horse-e2e-vault"
@@ -82,7 +82,7 @@ class AndroidContext:
         out.write_bytes(data)
         return out
 
-    def capture_and_audit_amoled(self, tag: str, require_crimson: bool = True) -> dict:
+    def capture_and_audit_amoled(self, tag: str, require_ice: bool = True) -> dict:
         png = self.dev.screencap_png()
         self.save_artifact(f"{tag}.png", png)
         ime_vis, ins = self.dev.ime_visible()
@@ -93,7 +93,7 @@ class AndroidContext:
             ins,
             ime_vis=ime_vis,
             exclude_rects=excludes,
-            require_crimson=require_crimson,
+            require_ice=require_ice,
         )
 
     def audit_layout(
@@ -349,7 +349,11 @@ def _step_swipe_reply(ctx: AndroidContext, target_text: str, reply_text: str):
     ctx.dev.swipe(n.bounds.x1 + 30, n.bounds.cy, min(ctx.display_w - 40, n.bounds.x1 + 280), n.bounds.cy, 180)
     ctx.wait_node(res_id="szw_reply_strip", text_re=rf"replying|{re.escape(target_text)}", wait_s=5.0)
     ctx.send_text(reply_text)
-    ctx.wait_node(res_id="szw_msg_quote", text_re=re.escape(target_text), wait_s=6.0)
+    # A quote container also exists for an unavailable original, and the same
+    # text may be visible in the original bubble. Check the actual jump action.
+    quote = ctx.wait_node(desc_re=rf"^Jump to original message, {re.escape(target_text)}$", wait_s=6.0)
+    assert quote.res_id.endswith(":id/szw_msg_quote") and quote.clickable
+    return quote
 
 
 def _step_react_cycle(ctx: AndroidContext, target_text: str):
@@ -441,9 +445,11 @@ def t1_a07(ctx: AndroidContext):
     ctx.fresh_sandbox_and_unlock()
     ctx.open_self_chat()
     ctx.send_text("SwipeTarget")
-    _step_swipe_reply(ctx, "SwipeTarget", "ReplyBody")
-    ctx.tap(res_id="szw_msg_quote", text_re=r"SwipeTarget", wait_s=4.0)
-    ctx.wait_node(text_re=r"SwipeTarget", wait_s=4.0)
+    quote = _step_swipe_reply(ctx, "SwipeTarget", "ReplyBody")
+    ctx.dev.tap_node(quote)
+    time.sleep(0.9)  # Wait through the next history refresh.
+    original = ctx.wait_node(text_re=r"^SwipeTarget$", wait_s=4.0)
+    assert original.res_id.endswith(":id/szw_msg_text")
     rep = ctx.wait_node(text_re=r"ReplyBody")
     ctx.dev.swipe(rep.bounds.cx, rep.bounds.cy, rep.bounds.cx, rep.bounds.cy, 700)
     ctx.wait_node(text_re=r"copy", wait_s=3.0)
@@ -497,7 +503,7 @@ def t1_a10(ctx: AndroidContext):
     nodes = ctx.dev.dump_ui()
     max_w = max((n.bounds.width for n in nodes if n.package == ctx.package), default=0)
     assert max_w >= 0.95 * ctx.display_w, f"Lightbox should span full screen width, got {max_w}/{ctx.display_w}"
-    res = ctx.capture_and_audit_amoled("t1_a10_lightbox", require_crimson=False)
+    res = ctx.capture_and_audit_amoled("t1_a10_lightbox", require_ice=False)
     assert res["ok"], f"Lightbox AMOLED audit failed: {res}"
     ctx.dev.tap_node(close_btn)
     ctx.wait_absent(res_id="szw_lightbox_close", desc_re=r"^close$", wait_s=4.0)
@@ -1244,7 +1250,7 @@ def t4_a02(ctx: AndroidContext):
     media = ctx.wait_node(res_id="szw_msg_media", wait_s=12.0)
     ctx.dev.tap_node(media)
     ctx.wait_node(res_id="szw_lightbox_close", desc_re=r"^close$", text_re=r"^close$", wait_s=5.0)
-    res = ctx.capture_and_audit_amoled("t4_a02_lightbox", require_crimson=False)
+    res = ctx.capture_and_audit_amoled("t4_a02_lightbox", require_ice=False)
     assert res["ok"], res
     ctx.tap(res_id="szw_lightbox_close", desc_re=r"^close$", text_re=r"^close$", wait_s=4.0)
 

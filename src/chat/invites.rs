@@ -49,7 +49,7 @@ pub(super) fn share_link(link: String) -> Value {
 
 pub(crate) fn scan(width: usize, height: usize, luma: &[u8]) -> Option<String> {
     scan_link(width, height, luma, |link| {
-        link.starts_with(LINK_PREFIX) && parse(link).is_ok()
+        super::companion::is_ticket(link) || (link.starts_with(LINK_PREFIX) && parse(link).is_ok())
     })
 }
 

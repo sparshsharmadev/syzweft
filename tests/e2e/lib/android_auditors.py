@@ -208,7 +208,7 @@ def audit_amoled_pixels(
     insets: dict,
     ime_vis: bool = False,
     exclude_rects: list[Rect] | None = None,
-    require_crimson: bool = True,
+    require_ice: bool = True,
 ) -> dict:
     img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
     w, h = img.size
@@ -219,7 +219,7 @@ def audit_amoled_pixels(
     total = 0
     pure_black = 0
     light_leak = 0
-    crimson_hits = 0
+    ice_hits = 0
     indigo_hits = 0
     lums = []
     excludes = exclude_rects or []
@@ -234,12 +234,12 @@ def audit_amoled_pixels(
             lums.append(lum)
             if r <= 3 and g <= 3 and b <= 3:
                 pure_black += 1
-            if lum > 210:
-                light_leak += 1
-            if 125 <= r <= 215 and g <= 55 and 15 <= b <= 80 and b > g and (r - max(g, b)) >= 70:
-                crimson_hits += 1
-            if b >= 140 and (b - r) >= 40:
+            if b >= 248 and b > g > r and (215 <= r <= 230 and g >= 225 or 174 <= r <= 186 and 198 <= g <= 210):
+                ice_hits += 1
+            elif b >= 140 and (b - r) >= 40 and b > g + 55:
                 indigo_hits += 1
+            elif lum > 210:
+                light_leak += 1
 
     lums.sort()
     median_lum = lums[len(lums) // 2] if lums else 0.0
@@ -256,8 +256,8 @@ def audit_amoled_pixels(
         violations.append(f"Light-mode leak ratio {light_ratio:.3f} >= 0.04")
     if indigo_ratio >= 0.0005:
         violations.append(f"Legacy indigo leak ratio {indigo_ratio:.5f} >= 0.0005")
-    if require_crimson and crimson_hits == 0:
-        violations.append("No deep crimson accent pixels detected")
+    if require_ice and ice_hits == 0:
+        violations.append("No ice accent pixels detected")
 
     return {
         "ok": len(violations) == 0,
@@ -267,7 +267,7 @@ def audit_amoled_pixels(
         "black_ratio": round(black_ratio, 4),
         "median_luminance": round(median_lum, 2),
         "light_leak_ratio": round(light_ratio, 4),
-        "crimson_hits": crimson_hits,
+        "ice_hits": ice_hits,
         "indigo_ratio": round(indigo_ratio, 5),
     }
 

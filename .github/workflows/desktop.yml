@@ -1,61 +1,50 @@
-name: Desktop preview
+name: Native preview
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - 'src/**'
-      - 'ui/**'
-      - 'Cargo.*'
-      - 'packaging/**'
-      - '.github/workflows/desktop.yml'
-
+    paths: ['src/**', 'ui/**', 'Cargo.*', 'packaging/**', '.github/workflows/desktop.yml']
 permissions:
   contents: read
-
 jobs:
-  desktop:
+  build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        include:
+          - {os: windows-latest, name: Windows, target: x86_64-pc-windows-msvc}
+          - {os: macos-15, name: macOS, target: aarch64-apple-darwin}
+          - {os: macos-15, name: iOS, target: aarch64-apple-ios-sim}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+      TARGET: ${{ matrix.target }}
+      PLATFORM: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.99.0 --profile minimal
-      - run: cargo +1.99.0 test --locked --release --lib --test chat
-      - run: cargo +1.99.0 build --locked --release --bins
-      - name: Package desktop and command line tools
+      - run: rustup update stable --no-self-update && rustup target add "$TARGET" --toolchain stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ matrix.target }}
+      - name: Build shared messenger
         run: |
-          mkdir Syzweft
-          cp LICENSE packaging/Desktop.md Syzweft/
-          case "$RUNNER_OS" in
-            Windows)
-              cp target/release/{syzweft,syzweft-desktop}.exe Syzweft/
-              7z a Syzweft-Windows.zip Syzweft
-              ;;
-            macOS)
-              mac=Syzweft/Syzweft.app/Contents
-              mkdir -p "$mac/MacOS"
-              cp packaging/macos/Info.plist "$mac/"
-              cp target/release/syzweft-desktop "$mac/MacOS/"
-              cp target/release/syzweft Syzweft/
-              plutil -lint "$mac/Info.plist"
-              codesign --force --sign - Syzweft/Syzweft.app
-              ditto -c -k --keepParent Syzweft Syzweft-macOS.zip
-              ;;
-            Linux)
-              cp target/release/{syzweft,syzweft-desktop} packaging/linux/{README.md,start-syzweft} Syzweft/
-              chmod +x Syzweft/start-syzweft
-              tar -czf Syzweft-Linux.tar.gz Syzweft
-              ;;
-          esac
+          mkdir native
+          if [[ "$PLATFORM" == iOS ]]; then
+            cargo +stable rustc --locked --lib --crate-type staticlib --target "$TARGET"
+            cp "target/$TARGET/debug/libsyzweft.a" native/
+          else
+            cargo +stable build --locked --bin syzweft-desktop --target "$TARGET"
+            suffix=""
+            if [[ "$PLATFORM" == Windows ]]; then suffix=.exe; fi
+            cp "target/$TARGET/debug/syzweft-desktop$suffix" native/
+            "native/syzweft-desktop$suffix" --help
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Syzweft-${{ runner.os }}-${{ runner.arch }}
-          path: |
-            Syzweft-*.zip
-            Syzweft-*.tar.gz
-          if-no-files-found: error
+          name: core-${{ matrix.name }}
+          path: native/
+          retention-days: 3

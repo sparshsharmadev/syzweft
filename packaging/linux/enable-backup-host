@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run once on the Linux computer chosen to hold encrypted backups.
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+data="$HOME/.local/share/syzweft-recovery"
+unit="$HOME/.config/systemd/user/syzweft-backup.service"
+install -d -m 700 "$data" "$HOME/.local/lib/syzweft-backup"
+mkdir -p "$(dirname "$unit")"
+install -m 700 "$here/syzweft-backup" "$HOME/.local/lib/syzweft-backup/host.new"
+mv "$HOME/.local/lib/syzweft-backup/host.new" "$HOME/.local/lib/syzweft-backup/host"
+cat >"$unit" <<'UNIT'
+[Unit]
+Description=Syzweft private backup host
+[Service]
+ExecStart=%h/.local/lib/syzweft-backup/host %h/.local/share/syzweft-recovery
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable syzweft-backup.service
+systemctl --user restart syzweft-backup.service
+for i in {1..50}; do
+    if [[ -s "$data/address" && -s "$data/invite" ]] && systemctl --user is-active --quiet syzweft-backup.service; then
+        printf 'Backup server ID  %s\nPrivate registration invite file  %s/invite\n' "$(cat "$data/address")" "$data"
+        exit 0
+    fi
+    sleep 0.2
+done
+systemctl --user status syzweft-backup.service
+exit 1

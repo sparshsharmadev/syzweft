@@ -24,15 +24,26 @@
   };
   const media = new window.SyzweftMedia(request, () => SyzweftMediaBridge.close());
   window.syzweftOpenMedia = options => {
+    media.receiveOnlyVideo = !!options.receiveOnlyVideo;
     if (options.mode === "incoming") {
       media.expected = options.call;
       media.autoAccept = options.accept;
-      media.poll().then(() => {
-        if (!media.dialog.open) SyzweftMediaBridge.close();
-      });
+      // An empty first poll during radio or session recovery is not a hangup.
+      const deadline = performance.now() + 6000;
+      const waitForInvite = async () => {
+        await media.poll();
+        if (media.dialog.open) return;
+        if (performance.now() < deadline) setTimeout(waitForInvite, 160);
+        else SyzweftMediaBridge.close();
+      };
+      waitForInvite();
     }
     if (options.mode === "call") media.start(options.target, options.video, options);
-    setInterval(() => media.poll(), 450);
+    const pump = async () => {
+      if (media.dialog.open) await media.poll();
+      setTimeout(pump, media.connectedAt ? 450 : 120);
+    };
+    setTimeout(pump, 120);
   };
   window.syzweftCloseMedia = () => {
     if (media.dialog.open) media.close();

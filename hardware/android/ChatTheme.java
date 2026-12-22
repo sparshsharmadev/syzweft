@@ -6,6 +6,7 @@ import android.app.UiModeManager;
 public final class ChatTheme extends Application {
     @Override public void onCreate() {
         super.onCreate();
+        SyzweftDesign.loadFonts(this);
         applyTheme();
         MediaCache.clear(this);
     }

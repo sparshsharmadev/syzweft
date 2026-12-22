@@ -113,7 +113,7 @@ final class PairingMediaScreens {
         body.setOrientation(LinearLayout.VERTICAL);
         Dialog dialog = host.onBottomSheet(preset == null ? "Add contact" : "Connect with contact", body);
 
-        EditText input = styledField(activity, "Paste Syzweft invite link or code",
+        EditText input = styledField(activity, "@username or invite link",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, true);
         EditText name = styledField(activity, "Nickname (optional)",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, false);
@@ -126,7 +126,7 @@ final class PairingMediaScreens {
             scanRow.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_MD, false));
             SpringEngine.attachPress(scanRow);
             ImageView qrIcon = new ImageView(activity);
-            qrIcon.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_qr, SyzweftDesign.CRIMSON_BRIGHT));
+            qrIcon.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_qr, SyzweftDesign.ACCENT_BRIGHT));
             LinearLayout.LayoutParams qilp = new LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22));
             qilp.setMarginEnd(dp(activity, 12));
             scanRow.addView(qrIcon, qilp);
@@ -157,7 +157,7 @@ final class PairingMediaScreens {
             inviteHead.setPadding(0, dp(activity, 14), 0, dp(activity, 6));
             TextView inviteLbl = new TextView(activity);
             SyzweftDesign.applyText(inviteLbl, SyzweftDesign.CAPTION, SyzweftDesign.MEDIUM, SyzweftDesign.TEXT_SECONDARY, false);
-            inviteLbl.setText("Invite link or code");
+            inviteLbl.setText("Username or invite");
             inviteHead.addView(inviteLbl, new LinearLayout.LayoutParams(0, -2, 1));
 
             TextView paste = new TextView(activity);
@@ -204,7 +204,7 @@ final class PairingMediaScreens {
             if (code.isEmpty()) {
                 SpringEngine.Haptics.reject(v);
                 status.setTextColor(SyzweftDesign.STATE_ERROR);
-                status.setText("Paste an invite link first.");
+                status.setText("Enter @username or paste an invite first.");
                 return;
             }
             connect.setEnabled(false);
@@ -390,7 +390,7 @@ final class PairingMediaScreens {
         }).start();
     }
 
-    static void openSharedMediaPicker(Activity activity, List<JSONObject> inbox, Host host) {
+    static void openSharedMediaPicker(Activity activity, List<JSONObject> inbox, MediaCache cache, Set<String> saved, Host host) {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         Dialog dialog = ChatChrome.page(activity, "Shared media",
@@ -451,7 +451,7 @@ final class PairingMediaScreens {
             row.setOnClickListener(v -> {
                 SpringEngine.Haptics.tick(v);
                 dialog.dismiss();
-                openSharedMedia(activity, id, contact, null, null, null, host);
+                openSharedMedia(activity, id, contact, cache, saved, null, host);
             });
             group.addView(row);
         }
@@ -505,7 +505,7 @@ final class PairingMediaScreens {
         for (int i = 0; i < items.length(); i++) {
             JSONObject m = items.optJSONObject(i);
             JSONObject file = m == null ? null : m.optJSONObject("attachment");
-            if (file == null || file.optJSONObject("voice") != null) continue;
+            if (file == null || file.optJSONObject("voice") != null || m.optBoolean("deleted")) continue;
             int k = MediaCache.kind(file);
             if (k >= 0 && k < 3) counts[k]++;
         }
@@ -526,17 +526,21 @@ final class PairingMediaScreens {
         for (int i = 0; i < 3; i++) {
             final int tab = i;
             TextView tv = new TextView(activity);
-            tv.setText(labels[i] + " (" + counts[i] + ")");
+            tv.setText(labels[i] + "\n" + counts[i]);
+            tv.setContentDescription(labels[i] + ", " + counts[i]);
             tv.setGravity(Gravity.CENTER);
-            tv.setMinHeight(dp(activity, 36));
-            tv.setPadding(dp(activity, 10), dp(activity, 6), dp(activity, 10), dp(activity, 6));
+            tv.setMinHeight(dp(activity, 52));
+            tv.setPadding(dp(activity, 2), dp(activity, 6), dp(activity, 2), dp(activity, 6));
             SpringEngine.attachPress(tv);
             tv.setOnClickListener(v -> {
                 SpringEngine.Haptics.tick(v);
+                if (tab == selected[0]) return;
+                int direction = Integer.compare(tab, selected[0]);
                 selected[0] = tab;
                 redraw[0].run();
+                ChatChrome.slide(gallery, direction);
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(activity, 36), 1);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
             if (i > 0) lp.setMarginStart(dp(activity, 8));
             tabsRow.addView(tv, lp);
             choices[i] = tv;
@@ -547,32 +551,57 @@ final class PairingMediaScreens {
             gallery.removeAllViews();
             for (int i = 0; i < 3; i++) {
                 boolean activeTab = i == selected[0];
-                SyzweftDesign.applyText(choices[i], SyzweftDesign.SECONDARY,
+                choices[i].setSelected(activeTab);
+                SyzweftDesign.applyText(choices[i], SyzweftDesign.CAPTION,
                     activeTab ? SyzweftDesign.SEMIBOLD : SyzweftDesign.MEDIUM,
-                    activeTab ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_SECONDARY, true);
+                    activeTab ? SyzweftDesign.ACTION_INK : SyzweftDesign.TEXT_SECONDARY, true);
                 choices[i].setBackground(SyzweftDesign.pressable(activity,
-                    activeTab ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_CARD,
+                    activeTab ? SyzweftDesign.ACCENT : SyzweftDesign.SURFACE_CARD,
                     SyzweftDesign.RADIUS_SM, false));
             }
             LinearLayout strip = null;
             LinearLayout docsGroup = null;
+            String month = "";
+            int columns = 0;
+            java.text.SimpleDateFormat monthFormat = new java.text.SimpleDateFormat("MMMM yyyy", Locale.getDefault());
             int count = 0;
             for (int i = items.length() - 1; i >= 0; i--) {
                 JSONObject m = items.optJSONObject(i);
                 JSONObject file = m == null ? null : m.optJSONObject("attachment");
-                if (file == null || file.optJSONObject("voice") != null) continue;
+                if (file == null || file.optJSONObject("voice") != null || m.optBoolean("deleted")) continue;
                 int kind = MediaCache.kind(file);
                 if (kind != selected[0]) continue;
+                String nextMonth = monthFormat.format(new Date(m.optLong("time") * 1000L));
+                if (!nextMonth.equals(month)) {
+                    month = nextMonth;
+                    columns = 0;
+                    docsGroup = null;
+                    TextView section = new TextView(activity);
+                    section.setText(month);
+                    section.setAccessibilityHeading(true);
+                    section.setPadding(dp(activity, 2), dp(activity, 14), 0, dp(activity, 10));
+                    SyzweftDesign.applyText(section, SyzweftDesign.SECONDARY, SyzweftDesign.BOLD, SyzweftDesign.TEXT_PRIMARY, false);
+                    gallery.addView(section);
+                }
                 if (kind != 2) {
-                    if (count % 3 == 0) {
+                    if (columns++ % 3 == 0) {
                         strip = new LinearLayout(activity);
                         strip.setOrientation(LinearLayout.HORIZONTAL);
+                        // Keep incomplete rows aligned with the three-column grid.
+                        strip.setWeightSum(3f);
                         gallery.addView(strip);
                     }
                     count++;
                     FrameLayout tile = resolvedCache.card(id, m, true);
                     LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, dp(activity, 108), 1);
                     size.setMargins(dp(activity, 2), dp(activity, 2), dp(activity, 2), dp(activity, 2));
+                    tile.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+                        int side = r - l;
+                        if (side > 0 && side != size.height) {
+                            size.height = side;
+                            v.setLayoutParams(size);
+                        }
+                    });
                     strip.addView(tile, size);
                     continue;
                 }
@@ -580,7 +609,8 @@ final class PairingMediaScreens {
                     docsGroup = flatGroup(activity);
                     gallery.addView(docsGroup);
                 }
-                if (count++ > 0) addInsetDivider(activity, docsGroup);
+                if (docsGroup.getChildCount() > 0) addInsetDivider(activity, docsGroup);
+                count++;
                 String name = file.optString("name");
                 boolean outgoing = m.optBoolean("outgoing");
                 LinearLayout row = new LinearLayout(activity);
@@ -590,7 +620,7 @@ final class PairingMediaScreens {
                 FrameLayout badge = new FrameLayout(activity);
                 badge.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_SM));
                 ImageView ico = new ImageView(activity);
-                ico.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_files, SyzweftDesign.CRIMSON_BRIGHT));
+                ico.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_files, SyzweftDesign.ACCENT_BRIGHT));
                 badge.addView(ico, new FrameLayout.LayoutParams(dp(activity, 20), dp(activity, 20), Gravity.CENTER));
                 row.addView(badge, new LinearLayout.LayoutParams(dp(activity, 40), dp(activity, 40)));
 
@@ -610,24 +640,24 @@ final class PairingMediaScreens {
                 info.addView(desc);
                 row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
 
-                if (!outgoing) {
-                    String author = m.optString("author");
+                if (!outgoing || id.length() != 32) {
+                    String author = outgoing ? "sent" : m.optString("author");
                     String msgId = m.optString("id");
                     String key = id + ":" + author + ":" + msgId;
                     boolean saved = savedAttachments != null && savedAttachments.contains(key);
                     TextView saveBtn = new TextView(activity);
                     saveBtn.setText(saved ? "Saved" : "Save");
                     saveBtn.setGravity(Gravity.CENTER);
-                    saveBtn.setMinHeight(dp(activity, 34));
+                    saveBtn.setMinHeight(dp(activity, 48));
                     saveBtn.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
                     SyzweftDesign.applyText(saveBtn, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
-                        saved ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.ON_CRIMSON, false);
+                        saved ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.ACTION_INK, false);
                     saveBtn.setBackground(SyzweftDesign.pressable(activity,
-                        saved ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.CRIMSON,
+                        saved ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.ACCENT,
                         SyzweftDesign.RADIUS_SM, !saved));
                     Drawable di = SyzweftDesign.icon(activity,
                         saved ? R.drawable.chat_check : R.drawable.chat_download,
-                        saved ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.ON_CRIMSON);
+                        saved ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.ACTION_INK);
                     if (di != null) {
                         int sz = dp(activity, 14);
                         di.setBounds(0, 0, sz, sz);
@@ -642,16 +672,13 @@ final class PairingMediaScreens {
                     });
                     row.addView(saveBtn);
                 }
-                docsGroup.addView(row);
-            }
-            if (selected[0] != 2 && strip != null && count % 3 != 0) {
-                int fillers = 3 - (count % 3);
-                for (int f = 0; f < fillers; f++) {
-                    View filler = new View(activity);
-                    LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(0, dp(activity, 108), 1);
-                    fLp.setMargins(dp(activity, 2), dp(activity, 2), dp(activity, 2), dp(activity, 2));
-                    strip.addView(filler, fLp);
+                if (DocumentReader.supports(file)) {
+                    row.setOnClickListener(v -> {
+                        SpringEngine.Haptics.tick(v);
+                        resolvedCache.openDocument(id,m);
+                    });
                 }
+                docsGroup.addView(row);
             }
             int totalFiles = counts[0] + counts[1] + counts[2];
             caption.setText(totalFiles == 0 ? "No files shared in this conversation yet."
@@ -838,8 +865,8 @@ final class PairingMediaScreens {
         EditText f = new EditText(activity);
         f.setHint(hint);
         f.setHintTextColor(SyzweftDesign.TEXT_TERTIARY);
-        SyzweftDesign.applyText(f, SyzweftDesign.BODY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_PRIMARY, false);
         f.setInputType(inputType);
+        SyzweftDesign.applyText(f, SyzweftDesign.BODY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_PRIMARY, false);
         f.setSaveEnabled(false);
         if (multi) {
             f.setMinLines(2);
@@ -858,9 +885,9 @@ final class PairingMediaScreens {
         b.setText(text);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
-        SyzweftDesign.applyText(b, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+        SyzweftDesign.applyText(b, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACTION_INK, false);
         b.setMinHeight(dp(activity, SyzweftDesign.TOUCH_MIN));
-        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_SM + 2, true));
+        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_SM + 2, true));
         SpringEngine.attachPress(b);
         return b;
     }

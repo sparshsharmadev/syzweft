@@ -3777,7 +3777,7 @@ dependencies = [
 
 [[package]]
 name = "syzweft"
-version = "0.30.0"
+version = "0.39.0"
 dependencies = [
  "age",
  "anyhow",
@@ -3796,9 +3796,12 @@ dependencies = [
  "p256",
  "qrcode",
  "quircs",
+ "reqwest",
  "rpassword",
+ "rust-embed",
  "rustix",
  "rustls",
+ "scrypt",
  "serde",
  "serde_json",
  "sha2",
@@ -3806,6 +3809,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "turn",
+ "webpki-roots",
  "webrtc-util",
  "zeroize",
 ]

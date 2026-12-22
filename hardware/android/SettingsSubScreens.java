@@ -37,6 +37,7 @@ final class SettingsSubScreens {
             BiometricUnlock biometric,
             boolean shareTyping,
             boolean shareReceipts,
+            JSONObject profile,
             int blockedCount,
             int reportsCount,
             Host host,
@@ -52,6 +53,41 @@ final class SettingsSubScreens {
         body.addView(syncBadge);
 
         LinearLayout signalGroup = flatGroup(activity);
+        if (!profile.optString("account_name").isEmpty() && !profile.optBoolean("secondary")) {
+            final Switch[] discovery = new Switch[1];
+            discovery[0] = addSwitchRow(activity, signalGroup, "Find me by username",
+                "Let people start chats using my exact @username. Existing chats stay connected.",
+                profile.optBoolean("discoverable"), () -> {
+                    Switch toggle = discovery[0];
+                    if (!toggle.isEnabled()) return;
+                    boolean visible = toggle.isChecked();
+                    toggle.setEnabled(false);
+                    syncBadge.setText("Saving…");
+                    host.onRunAsync(() -> {
+                        try {
+                            JSONObject result = new JSONObject(NativeTransfer.chatAction(new JSONObject()
+                                .put("action", "set_discovery").put("discoverable", visible).toString()));
+                            activity.runOnUiThread(() -> {
+                                if (activity.isDestroyed()) return;
+                                toggle.setEnabled(true);
+                                syncBadge.setText(result.optBoolean("pending")
+                                    ? "Saved here. The directory updates when online." : "Saved");
+                                host.onRefresh();
+                            });
+                        } catch (Exception e) {
+                            activity.runOnUiThread(() -> {
+                                if (activity.isDestroyed()) return;
+                                toggle.setChecked(!visible);
+                                toggle.setEnabled(true);
+                                syncBadge.setText(e.getMessage());
+                            });
+                        }
+                    });
+                });
+            addInsetDivider(activity, signalGroup);
+        } else if (profile.optBoolean("secondary")) {
+            syncBadge.setText("Manage username discovery in Privacy on your main device.");
+        }
         final Switch[] refs = new Switch[2];
         final boolean[] current = { shareTyping, shareReceipts };
         Runnable syncNow = () -> {
@@ -59,7 +95,7 @@ final class SettingsSubScreens {
             boolean r = refs[1] != null && refs[1].isChecked();
             current[0] = t;
             current[1] = r;
-            syncBadge.setTextColor(SyzweftDesign.CRIMSON_BRIGHT);
+            syncBadge.setTextColor(SyzweftDesign.ACCENT_BRIGHT);
             syncBadge.setText("Saving…");
             new Thread(() -> {
                 try {
@@ -91,6 +127,40 @@ final class SettingsSubScreens {
 
         addHeading(activity, body, "Safety & Access");
         LinearLayout safetyGroup = flatGroup(activity);
+        final Switch[] preview = new Switch[1];
+        android.content.SharedPreferences alerts = activity.getSharedPreferences("alerts",0);
+        preview[0] = addSwitchRow(activity, safetyGroup, "Notification previews",
+            "Show names and messages on the lock screen. App lock hides previews.",
+            alerts.getBoolean("preview",true), () -> {
+                boolean enabled = preview[0].isChecked();
+                alerts.edit().putBoolean("preview", enabled).apply();
+                if (!enabled) MessageService.clearPreviews(activity);
+            });
+        addInsetDivider(activity, safetyGroup);
+        final Switch[] lock = new Switch[1];
+        lock[0] = addSwitchRow(activity, safetyGroup, "App lock",
+            "Require sign-in after closing Syzweft, including to answer calls. Lock now works once.",
+            DeviceSession.required(activity), () -> {
+                boolean required = lock[0].isChecked();
+                lock[0].setEnabled(false);
+                new Thread(() -> {
+                    boolean done = DeviceSession.setRequired(activity, required);
+                    if (required) MessageService.clearPreviews(activity);
+                    activity.runOnUiThread(() -> {
+                        if (done && !required && biometric.enabled()) {
+                            biometric.disable();
+                            host.onBiometricDisabled();
+                            page.dismiss();
+                        }
+                        if (!done) {
+                            page.dismiss();
+                            host.onFeedback("Could not update app lock. Sign in again.");
+                        }
+                        lock[0].setEnabled(true);
+                    });
+                }, "Syzweft app lock").start();
+            });
+        addInsetDivider(activity, safetyGroup);
         addChevronRow(activity, safetyGroup, R.drawable.chat_block, "Blocked contacts",
             blockedCount == 0 ? "No blocked senders" : blockedCount + (blockedCount == 1 ? " blocked contact" : " blocked contacts"),
             false, () -> {
@@ -165,12 +235,12 @@ final class SettingsSubScreens {
             row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
 
             TextView unblock = new TextView(activity);
-            SyzweftDesign.applyText(unblock, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+            SyzweftDesign.applyText(unblock, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACTION_INK, false);
             unblock.setText("Unblock");
             unblock.setGravity(Gravity.CENTER);
             unblock.setMinHeight(dp(activity, 36));
             unblock.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
-            unblock.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_SM, true));
+            unblock.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_SM, true));
             SpringEngine.attachPress(unblock);
             unblock.setOnClickListener(v -> {
                 SpringEngine.Haptics.click(v);
@@ -204,35 +274,36 @@ final class SettingsSubScreens {
         Dialog page = ChatChrome.page(activity, "Background delivery",
             "Keep encrypted messages & calls arriving reliably", null, null, body);
 
-        boolean vivo = "vivo".equalsIgnoreCase(Build.MANUFACTURER) || "iQOO".equalsIgnoreCase(Build.BRAND);
         LinearLayout infoGroup = flatGroup(activity);
         infoGroup.setPadding(dp(activity, 14), dp(activity, 14), dp(activity, 14), dp(activity, 14));
         TextView help = new TextView(activity);
         SyzweftDesign.applyText(help, SyzweftDesign.SECONDARY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_SECONDARY, false);
-        help.setText("Messages stay sealed on your device until you unlock. If alerts arrive late while the screen is off, allow unrestricted battery and background power usage for Syzweft.");
+        boolean alerts = activity.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+        help.setText(PushDelivery.enabled(activity)
+            ? "Android push is connected. You can swipe away Syzweft and still receive private alerts."
+            : "Direct delivery is active. Keep Syzweft open while it connects to Android push. Direct-only chats need a live connection.");
         help.setLineSpacing(dp(activity, 3), 1f);
         infoGroup.addView(help);
         body.addView(infoGroup);
 
-        addHeading(activity, body, "System Battery Controls");
+        addHeading(activity, body, "System settings");
         LinearLayout actions = flatGroup(activity);
-        addChevronRow(activity, actions, R.drawable.chat_bell, "App battery usage",
-            "Set battery mode to Unrestricted", false, () -> {
-                page.dismiss();
-                Uri app = Uri.parse("package:" + activity.getPackageName());
-                try { activity.startActivity(new Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", app)); }
-                catch (RuntimeException denied) {
-                    activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app));
-                }
+        addChevronRow(activity, actions, R.drawable.chat_bell, "Messages and calls",
+            alerts ? "Check sound and lock screen alerts" : "Notifications are off", false, () -> {
+                activity.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName()));
             });
-        if (vivo) {
+        if (Build.VERSION.SDK_INT >= 34) {
             addInsetDivider(activity, actions);
-            addChevronRow(activity, actions, R.drawable.chat_settings, "vivo background power control",
-                "Background power control → Syzweft → Allow background power usage", false, () -> {
-                    page.dismiss();
-                    try { activity.startActivity(new Intent("android.intent.action.POWER_USAGE_SUMMARY")); }
-                    catch (RuntimeException unavailable) {
-                        activity.startActivity(new Intent(Settings.ACTION_SETTINGS));
+            addChevronRow(activity, actions, R.drawable.chat_phone, "Full-screen calls",
+                IncomingCallActivity.allowed(activity) ? "Allowed on the lock screen" : "Allow calls to wake the screen",
+                false, () -> {
+                    try {
+                        activity.startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:" + activity.getPackageName())));
+                    } catch (android.content.ActivityNotFoundException unavailable) {
+                        activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + activity.getPackageName())));
                     }
                 });
         }
@@ -282,7 +353,7 @@ final class SettingsSubScreens {
 
         ImageView ico = new ImageView(activity);
         ico.setImageDrawable(SyzweftDesign.icon(activity, iconRes,
-            danger ? SyzweftDesign.STATE_ERROR : SyzweftDesign.CRIMSON_BRIGHT));
+            danger ? SyzweftDesign.STATE_ERROR : SyzweftDesign.ACCENT_BRIGHT));
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20));
         ilp.setMarginEnd(dp(activity, 14));
         row.addView(ico, ilp);

@@ -1,0 +1,59 @@
+name = "syzweft-accounts"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Accounts"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Accounts"]
+
+[[ratelimits]]
+name = "SIGNUPS"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
+[[ratelimits]]
+name = "REQUESTS"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "LOGINS"
+namespace_id = "1003"
+simple = { limit = 12, period = 60 }
+
+[observability]
+enabled = false
+
+[[ratelimits]]
+name = "PROFILES"
+namespace_id = "1004"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "MAIL"
+namespace_id = "1005"
+simple = { limit = 90, period = 60 }
+
+[[durable_objects.bindings]]
+name = "PARCELS"
+class_name = "Parcels"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Parcels"]
+
+[[ratelimits]]
+name = "TRANSFERS"
+namespace_id = "1006"
+simple = { limit = 240, period = 60 }
+
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true

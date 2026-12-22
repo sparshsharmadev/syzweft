@@ -807,8 +807,8 @@ public final class SendFileActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(txt);
         SyzweftDesign.applyText(tv, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
-            accent ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.TEXT_SECONDARY, false);
-        tv.setBackground(SyzweftDesign.surface(this, accent ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED, 8));
+            accent ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.TEXT_SECONDARY, false);
+        tv.setBackground(SyzweftDesign.surface(this, accent ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.SURFACE_ELEVATED, 8));
         tv.setPadding(dp(10), dp(4), dp(10), dp(4));
         parent.addView(tv);
         return tv;
@@ -890,9 +890,9 @@ public final class SendFileActivity extends Activity {
         b.setStateListAnimator(null);
         b.setTextSize(13);
         b.setTypeface(primary ? SyzweftDesign.SEMIBOLD : SyzweftDesign.MEDIUM);
-        b.setTextColor(primary ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_PRIMARY);
+        b.setTextColor(primary ? SyzweftDesign.ACTION_INK : SyzweftDesign.TEXT_PRIMARY);
         b.setBackground(primary
-            ? SyzweftDesign.pressable(this, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_MD, true)
+            ? SyzweftDesign.pressable(this, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_MD, true)
             : SyzweftDesign.pressable(this, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_MD, false));
         b.setMinWidth(0);
         b.setMinimumWidth(0);

@@ -7,7 +7,7 @@ use std::sync::Weak;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(super) struct PrivateKey(String);
+pub(super) struct PrivateKey(pub(super) String);
 
 impl Drop for PrivateKey {
     fn drop(&mut self) {
@@ -18,6 +18,7 @@ impl Drop for PrivateKey {
 const DOMAIN: &[u8] = b"syzweft locked delivery v1\0";
 const MAX_PACKET: usize = 65536;
 const MAX_PENDING: usize = 512;
+const MAX_PER_SENDER: usize = MAX_PENDING / 4;
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 pub(super) struct Route {
@@ -29,6 +30,10 @@ pub(super) struct Route {
 struct Packet {
     // Authenticated public routing hints. No names, body, filenames or SDP.
     sender: EndpointId,
+    // Signed by the sending device. Only a previously verified device route
+    // may map the signer to this contact while the vault is closed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner: Option<EndpointId>,
     target: EndpointId,
     mailbox: EndpointId,
     created: u64,
@@ -120,7 +125,7 @@ impl Inner {
         request: Request,
     ) -> Result<Receipt> {
         let peer = address.id;
-        let route = hints(&request).and_then(|h| {
+        let lookup = || hints(&request).and_then(|h| {
             self.store
                 .lock()
                 .unwrap()
@@ -130,25 +135,44 @@ impl Inner {
                 .cloned()
                 .map(|r| (r, h))
         });
+        let route = if matches!(request, Request::Call { signal: CallSignal::Invite { .. }, .. }) && lookup().is_none() {
+            // On first pairing the mailbox route can arrive after the user
+            // presses Call. Start the direct attempt immediately, and pick up
+            // the newly advertised route without waiting on its full timeout.
+            let copy = serde_json::from_slice(&serde_json::to_vec(&request)?)?;
+            let direct = self.connect_request(address.clone(), copy);
+            tokio::pin!(direct);
+            let mut failed = None;
+            for _ in 0..20 {
+                tokio::select! {
+                    result = &mut direct, if failed.is_none() => match result {
+                        Ok((_, receipt)) => return Ok(receipt),
+                        Err(err) => failed = Some(err),
+                    },
+                    _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+                }
+                if lookup().is_some() { break; }
+            }
+            if let Some(route) = lookup() { Some(route) }
+            else if failed.is_some() { None }
+            else { return direct.await.map(|(_, r)| r); }
+        } else { lookup() };
         let Some((route, (group, kind))) = route else {
             return self.connect_request(address, request).await.map(|(_, r)| r);
         };
         let plain = Zeroizing::new(serde_json::to_vec(&request)?);
         let direct = self.connect_request(address, request);
         let fallback = async {
-            tokio::time::sleep(Duration::from_millis(450)).await;
+            let pause = if matches!(kind, Kind::Message) { 450 } else { 90 };
+            tokio::time::sleep(Duration::from_millis(pause)).await;
             let addr = self.peer_address(route.address.id, route.address)?;
-            let socket = self.endpoint.connect(addr.clone(), PROTOCOL).await?;
-            ensure!(
-                hybrid_key_exchange(&socket),
-                "mailbox needs hybrid key exchange"
-            );
             let recipient = route
                 .recipient
                 .parse::<age::pq::Recipient>()
                 .map_err(anyhow::Error::msg)?;
             let packet = Packet {
                 sender: self.endpoint.id(),
+                owner: self.owner.get().copied(),
                 target: peer,
                 mailbox: addr.id,
                 created: now(),
@@ -157,11 +181,35 @@ impl Inner {
                 body: STANDARD.encode(age::encrypt(&recipient, &plain)?),
             };
             let wire = signed(&packet, self.endpoint.secret_key())?;
+            let live = async {
+            let socket = self.endpoint.connect(addr.clone(), PROTOCOL).await?;
+            ensure!(
+                hybrid_key_exchange(&socket),
+                "mailbox needs hybrid key exchange"
+            );
             let (mut send, mut recv) = socket.open_bi().await?;
             send.write_all(&wire).await?;
             send.finish()?;
             ensure!(recv.read_to_end(1).await? == [1], "delivery refused");
             Ok::<_, anyhow::Error>(Receipt::Saved)
+            };
+            #[cfg(any(unix, windows))]
+            if self.relay.is_some() && !matches!(packet.kind, Kind::Message) {
+                // A sleeping phone may have no socket. Forward the same signed,
+                // sealed ring or hang-up. Never treat a push as a chat receipt.
+                tokio::pin!(live);
+                if let Ok(result) = timeout(Duration::from_millis(100), &mut live).await {
+                    if result.is_ok() { return result; }
+                    return self.push_call(peer, addr.id, wire.clone()).await;
+                }
+                let push = self.push_call(peer, addr.id, wire.clone());
+                tokio::pin!(push);
+                return tokio::select! {
+                    result=&mut live => if result.is_ok(){result}else{push.await},
+                    result=&mut push => if result.is_ok(){result}else{live.await},
+                };
+            }
+            live.await
         };
         let backup = timeout(Duration::from_secs(8), fallback);
         tokio::pin!(direct, backup);
@@ -182,21 +230,58 @@ impl Inner {
 struct Access {
     owner: Option<EndpointId>,
     contacts: BTreeMap<EndpointId, bool>,
+    // In the transport-key encrypted local policy only. Never sent to FCM.
+    #[serde(default)]
+    labels: BTreeMap<String, String>,
+    #[serde(default)]
+    linked: BTreeMap<EndpointId, EndpointId>,
+    #[serde(default)]
+    blocked: BTreeSet<EndpointId>,
     groups: BTreeMap<String, (Vec<EndpointId>, bool)>,
     ports: (u16, u16),
 }
 
 struct Ring {
     sender: EndpointId,
+    target: String,
     id: String,
     video: bool,
     created: u64,
     dismissed: bool,
 }
+#[derive(Default)]
+struct Queue {
+    // Only fingerprints of still-encrypted envelopes, held in RAM.
+    pending: BTreeMap<EndpointId, HashSet<[u8; 32]>>,
+    limits: abuse::Limits,
+}
+impl Queue {
+    fn id(packet: &Packet) -> [u8;32] {
+        Sha256::digest(packet.body.as_bytes()).into()
+    }
+    fn remember(&mut self, packet: &Packet) {
+        self.pending.entry(packet.sender).or_default().insert(Self::id(packet));
+    }
+    fn admit(&mut self, packet: &Packet) -> Result<bool> {
+        if let Some(pending) = self.pending.get(&packet.sender) {
+            if pending.contains(&Self::id(packet)) { return Ok(false); }
+            ensure!(pending.len() < MAX_PER_SENDER, "sender queue full");
+        }
+        let class = match packet.kind {
+            Kind::Message => abuse::Class::Message,
+            Kind::Ring(..) => abuse::Class::Ring,
+            Kind::End(_) => abuse::Class::Control,
+        };
+        ensure!(self.limits.allow(packet.sender,class,Instant::now()), "too many deliveries");
+        Ok(true)
+    }
+}
 struct State {
+    queue: Queue,
     access: Access,
     locked: bool,
     ring: Option<Ring>,
+    ended: std::collections::VecDeque<(EndpointId, String, u64)>,
     unread: bool,
 }
 
@@ -205,6 +290,7 @@ pub struct Mailbox {
     endpoint: Endpoint,
     cipher: XChaCha20Poly1305,
     state: Mutex<State>,
+    changed: Notify,
     relay: Option<RelayUrl>,
     listener: Mutex<Option<JoinHandle<()>>>,
 }
@@ -248,10 +334,13 @@ impl Mailbox {
             endpoint,
             relay,
             cipher,
+            changed: Notify::new(),
             state: Mutex::new(State {
+                queue: Queue::default(),
                 access,
                 locked: true,
                 ring: None,
+                ended: Default::default(),
                 unread: false,
             }),
             listener: Mutex::default(),
@@ -267,6 +356,7 @@ impl Mailbox {
         for path in pending {
             if let Ok(packet) = this.read_packet(&path) {
                 let mut state = this.state.lock().unwrap();
+                state.queue.remember(&packet);
                 if let Ok(muted) = Self::muted(&state, &packet) {
                     Self::notify(&mut state, packet, muted);
                 }
@@ -289,6 +379,7 @@ impl Mailbox {
                 });
             }
         }));
+        this.changed.notify_one();
         Ok(this)
     }
 
@@ -314,6 +405,7 @@ impl Mailbox {
     fn update(&self, history: &History, local: EndpointId) -> Result<()> {
         let mut access = Access {
             owner: Some(local),
+            blocked: history.blocked.keys().copied().collect(),
             ..Default::default()
         };
         for addr in self.endpoint.bound_sockets() {
@@ -325,6 +417,12 @@ impl Mailbox {
         }
         for id in history.contacts.keys() {
             if !history.blocked.contains_key(id) {
+                if let Some(device) = history.devices.linked_peer(*id)
+                    && !history.blocked.contains_key(&device.id)
+                {
+                    access.linked.insert(*id, device.id);
+                }
+                access.labels.insert(id.to_string(), history.contacts[id].display_name());
                 access
                     .contacts
                     .insert(*id, history.inbox_state(&id.to_string()).muted);
@@ -332,6 +430,7 @@ impl Mailbox {
         }
         for group in history.groups.keys() {
             if let Ok((_, _, peers)) = history.call_members(group, local) {
+                access.labels.insert(group.clone(), history.groups[group].roster.label.clone());
                 access
                     .groups
                     .insert(group.clone(), (peers, history.inbox_state(group).muted));
@@ -360,7 +459,8 @@ impl Mailbox {
         {
             let state = self.state.lock().unwrap();
             ensure!(
-                state.locked && state.access.contacts.contains_key(&peer),
+                state.locked && (state.access.contacts.contains_key(&peer)
+                    || state.access.linked.values().any(|id| *id == peer)),
                 "not accepting deliveries"
             );
         }
@@ -385,6 +485,9 @@ impl Mailbox {
             "inactive mailbox"
         );
         let muted = Self::muted(&state, &packet)?;
+        if !state.queue.admit(&packet)? {
+            return Ok(()); // Lost acknowledgement, no second file or notification.
+        }
         let count = fs::read_dir(&self.dir)?
             .filter_map(Result::ok)
             .filter(|e| e.path().extension().is_some_and(|s| s == "pkt"))
@@ -407,11 +510,16 @@ impl Mailbox {
             ),
             &data,
         )?;
+        state.queue.remember(&packet);
         Self::notify(&mut state, packet, muted);
+        self.changed.notify_one();
         Ok(())
     }
     fn muted(state: &State, packet: &Packet) -> Result<bool> {
-        let peer = packet.sender;
+        let peer = if let Some(owner) = packet.owner {
+            ensure!(state.access.linked.get(&owner) == Some(&packet.sender), "unlinked sender");
+            owner
+        } else { packet.sender };
         ensure!(
             Some(packet.target) == state.access.owner,
             "incorrect recipient"
@@ -432,22 +540,25 @@ impl Mailbox {
         let peer = packet.sender;
         match packet.kind {
             Kind::Message => state.unread |= !muted,
-            Kind::Ring(id, video) if is_hex_id(&id) && packet.created.abs_diff(now()) < 45 => {
+            Kind::Ring(id, video) if !muted && is_hex_id(&id) && packet.created.abs_diff(now()) < 45 => {
+                state.ended.retain(|(_,_,until)| *until > now());
+                if state.ended.iter().any(|(from,call,_)| *from == peer && call == &id)
+                    || state.ring.as_ref().is_some_and(|r| r.sender == peer && r.id == id) { return; }
                 state.ring = Some(Ring {
                     sender: peer,
+                    target: packet.group.unwrap_or_else(|| packet.owner.unwrap_or(peer).to_string()),
                     id,
                     video,
                     created: packet.created,
                     dismissed: false,
                 });
             }
-            Kind::End(id)
-                if state
-                    .ring
-                    .as_ref()
-                    .is_some_and(|r| r.sender == peer && r.id == id) =>
-            {
-                state.ring = None
+            Kind::End(id) => {
+                if state.ring.as_ref().is_some_and(|r| r.sender == peer && r.id == id) {
+                    state.ring = None;
+                }
+                if state.ended.len() >= 128 { state.ended.pop_front(); }
+                state.ended.push_back((peer, id, now() + 45));
             }
             _ => {}
         }
@@ -463,10 +574,23 @@ impl Mailbox {
                 r.dismissed = true;
             }
             if !r.dismissed && r.created + 45 > now() {
-                return serde_json::json!({"locked":true,"call":r.id,"signal":{"video":r.video}});
+                let label = r.target.clone();
+                let mut invite = serde_json::json!({"locked":true,"call":r.id,"expires":(r.created + 45)*1000,"signal":{"video":r.video}});
+                if let Some(name) = state.access.labels.get(&label) {
+                    invite["label"] = name.clone().into();
+                }
+                return invite;
             }
         }
         serde_json::json!({"locked":true})
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) async fn wait_for_delivery(&self) -> bool {
+        // Wake immediately for a sealed message, ring or hang-up. Keep an
+        // occasional timeout for expiry and connectivity changes.
+        let _ = timeout(Duration::from_secs(5), self.changed.notified()).await;
+        self.take_notice()
     }
 
     pub fn take_notice(&self) -> bool {
@@ -493,6 +617,10 @@ impl Mailbox {
     }
     fn open_packet(&self, path: &Path, identity: &age::pq::Identity) -> Result<(Packet, Request)> {
         let packet = self.read_packet(path)?;
+        let request = Self::decrypt(&packet, identity)?;
+        Ok((packet, request))
+    }
+    fn decrypt(packet: &Packet, identity: &age::pq::Identity) -> Result<Request> {
         let plain = Zeroizing::new(age::decrypt(identity, &STANDARD.decode(&packet.body)?)?);
         ensure!(plain.len() <= MAX_FRAME, "message too large");
         let request: Request = serde_json::from_slice(&plain)?;
@@ -501,7 +629,72 @@ impl Mailbox {
             kind == packet.kind && group == packet.group,
             "incorrect routing hints"
         );
-        Ok((packet, request))
+        Ok(request)
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn push_sender(&self, token: &str, source: &str) -> Option<(String, String)> {
+        let matches = |id: &EndpointId| base16ct::lower::encode_string(
+            &Sha256::digest(format!("{token}/{id}").as_bytes())) == source;
+        let state = self.state.lock().unwrap();
+        let a = &state.access;
+        let id = a.contacts.keys().find(|id| matches(id) || a.linked.get(*id).is_some_and(matches))?;
+        let target = id.to_string();
+        Some((target.clone(), a.labels.get(&target)?.clone()))
+    }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn push_id(&self) -> EndpointId { self.endpoint.id() }
+
+    #[cfg(target_os = "android")]
+    pub(crate) fn push_event(&self, chat: Option<&Chat>, token: &str, inbox: &str, source: &str, wire: &[u8]) -> Result<&'static str> {
+        if wire.is_empty() {
+            let tag = |id: EndpointId| base16ct::lower::encode_string(&Sha256::digest(format!("{token}/{id}").as_bytes()));
+            let state = self.state.lock().unwrap();
+            let policy = &state.access;
+            ensure!(policy.owner.is_some_and(|owner| tag(owner)==inbox), "Stale alert");
+            if let Some(chat) = chat {
+                chat.inner.mail_wake.notify_one();
+                // Android can suspend the process immediately after the push
+                // callback. Don't wait for a second network trip to alert.
+                if !chat.inner.screen_idle.load(std::sync::atomic::Ordering::Relaxed) {
+                    return Ok("live");
+                }
+            }
+            if policy.blocked.iter().any(|id| tag(*id)==source)
+                || policy.contacts.iter().any(|(id, muted)| *muted && (tag(*id)==source
+                    || policy.linked.get(id).is_some_and(|pc| tag(*pc)==source))) {
+                return Ok("silent");
+            }
+            return Ok("message");
+        }
+        let packet = verify(wire, self.endpoint.id())?;
+        ensure!(packet.created.abs_diff(now()) < 45 && !matches!(packet.kind, Kind::Message), "Invalid ring");
+        let muted = Self::muted(&self.state.lock().unwrap(), &packet)?;
+        if muted { return Ok("silent"); }
+        if let Some(chat) = chat {
+            let identity = {
+                let store = chat.inner.store.lock().unwrap();
+                store.history.mail_secret.as_ref().context("Missing receiver")?.0.parse().map_err(anyhow::Error::msg)?
+            };
+            let peer = packet.owner.unwrap_or(packet.sender);
+            let request = Self::decrypt(&packet, &identity)?;
+            if let Kind::Ring(id, _) = &packet.kind { chat.inner.remember_call(peer, id, packet.sender); }
+            ensure!(matches!(chat.inner.accept(peer, request)?, Receipt::Saved), "Declined");
+            // An end signal must also reach the native ringing activity
+            // during the transition between a locked and open vault.
+            if !matches!(packet.kind, Kind::End(_)) && !chat.inner.screen_idle.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok("live");
+            }
+        } else {
+            self.store(packet.sender, wire)?;
+        }
+        Ok(match packet.kind {
+            Kind::End(_) => "end",
+            Kind::Ring(_, true) => "video",
+            Kind::Ring(_, false) => "voice",
+            Kind::Message => unreachable!(),
+        })
     }
 }
 
@@ -545,6 +738,7 @@ impl Chat {
         let active = {
             let mut state = receiver.state.lock().unwrap();
             state.locked = false;
+            receiver.changed.notify_one();
             state.unread = false;
             state
                 .ring
@@ -564,8 +758,15 @@ impl Chat {
             if packet.target != local {
                 continue;
             }
+            // Recheck the binding on unlock, including any revocation that
+            // happened between sealing the packet and opening the vault.
+            let peer = packet.owner.unwrap_or(packet.sender);
+            let authorized = Mailbox::muted(&receiver.state.lock().unwrap(), &packet).is_ok();
+            let fingerprint = Queue::id(&packet);
             let stale = matches!(&packet.kind,Kind::Ring(id,_) if !active.as_ref().is_some_and(|r|r.id==*id && r.sender==packet.sender));
-            if stale {
+            if !authorized {
+                // Discard deliveries that are no longer permitted.
+            } else if stale {
                 if let Request::Call {
                     call,
                     group,
@@ -576,12 +777,12 @@ impl Chat {
                     let mut store = self.inner.store.lock().unwrap();
                     if let Ok((_, label)) = self.inner.call_address(
                         &store.history,
-                        packet.sender,
+                        peer,
                         group.as_deref(),
                         revision,
                     ) {
                         store.record_call(
-                            group.unwrap_or_else(|| packet.sender.to_string()),
+                            group.unwrap_or_else(|| peer.to_string()),
                             label,
                             &call,
                             &signal,
@@ -590,12 +791,20 @@ impl Chat {
                     }
                 }
             } else if !matches!(
-                self.inner.accept(packet.sender, request),
+                self.inner.accept(peer, request),
                 Ok(Receipt::Saved)
             ) {
                 continue;
             }
+            if authorized && !stale && let Kind::Ring(ref id, _) = packet.kind {
+                self.inner.remember_call(peer, id, packet.sender);
+            }
             fs::remove_file(path)?;
+            let mut state = receiver.state.lock().unwrap();
+            if let Some(ids) = state.queue.pending.get_mut(&packet.sender) {
+                ids.remove(&fingerprint);
+                if ids.is_empty() { state.queue.pending.remove(&packet.sender); }
+            }
         }
         let public = identity.to_public().to_string();
         self.announce = Some(tokio::spawn(announce(
@@ -628,7 +837,12 @@ async fn announce(inner: Weak<Inner>, mailbox: Arc<Mailbox>, recipient: String) 
                 .contacts
                 .iter()
                 .filter(|(id, _)| !store.history.blocked.contains_key(*id))
-                .map(|(_, c)| c.address.clone())
+                .flat_map(|(id, c)| {
+                    let pc = store.history.devices.linked_peer(*id)
+                        .filter(|device| !store.history.blocked.contains_key(&device.id))
+                        .cloned();
+                    std::iter::once(c.address.clone()).chain(pc)
+                })
                 .collect::<Vec<_>>()
         };
         for addr in contacts {
@@ -667,6 +881,28 @@ async fn announce(inner: Weak<Inner>, mailbox: Arc<Mailbox>, recipient: String) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_sender_cannot_fill_locked_inbox() -> Result<()> {
+        let mut queue = Queue::default();
+        let mut packet = Packet {
+            sender: SecretKey::generate().public(),
+            owner: None,
+            target: SecretKey::generate().public(),
+            mailbox: SecretKey::generate().public(),
+            created: now(), group: None, kind: Kind::Message, body: String::new(),
+        };
+        for i in 0..MAX_PER_SENDER {
+            packet.body = i.to_string();
+            queue.remember(&packet);
+        }
+        assert!(!queue.admit(&packet)?);
+        packet.body = "next".into();
+        assert!(queue.admit(&packet).is_err());
+        packet.sender = SecretKey::generate().public();
+        assert!(queue.admit(&packet)?);
+        Ok(())
+    }
 
     #[tokio::test]
     async fn locked_delivery_survives_cold_start_and_defers_decryption() -> Result<()> {
@@ -723,6 +959,7 @@ mod tests {
         a.signal_call(id, &call, None, 0, CallSignal::Invite { video: true })
             .await?;
         assert_eq!(r.poll("")["call"], call);
+        assert!(r.poll("")["label"].as_str().is_some_and(|s| !s.is_empty()));
         r.close().await;
         drop(r);
         let r = Mailbox::start(dir.clone(), &seed, network).await?;
@@ -740,6 +977,9 @@ mod tests {
                     )
                     .is_err()
                 );
+                let count = fs::read_dir(&dir)?.count();
+                r.store(akey.public(), &signed(&packet, &akey)?)?;
+                assert_eq!(fs::read_dir(&dir)?.count(), count);
                 let mut altered = signed(&packet, &akey)?;
                 *altered.last_mut().unwrap() ^= 1;
                 assert!(r.store(akey.public(), &altered).is_err());

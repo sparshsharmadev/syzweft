@@ -8,3 +8,12 @@
 *.jks
 .firebase/
 
+.wrangler/
+__pycache__/
+*.pyc
+*.keystore
+*.p12
+*.mobileprovision
+*.p8
+google-services.json
+firebase-debug*.log

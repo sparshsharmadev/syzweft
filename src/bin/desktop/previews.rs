@@ -1,12 +1,12 @@
 use super::*;
 use axum::{body::Body, response::Response};
 use std::collections::VecDeque;
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
 struct Stream {
     ticket: String,
-    file: tokio::sync::Mutex<tokio::fs::File>,
+    file: syzweft::chat::MediaReader,
     mime: &'static str,
     length: u64,
     revoked: CancellationToken,
@@ -40,14 +40,11 @@ pub(super) async fn prepare(
         let mut token = [0u8; 32];
         getrandom::fill(&mut token).map_err(|e| anyhow::anyhow!("{e}"))?;
         let ticket = base16ct::lower::encode_string(&token);
-        let file = tempfile::tempfile()?;
-        let (mime, length) = chat
-            .media_preview(request, tokio::fs::File::from_std(file.try_clone()?))
-            .await?;
+        let file = chat.open_media(request).await?;
+        let (mime, length) = (file.mime, file.length);
         let mut cache = app.previews.lock().unwrap();
-        while cache.0.len() >= 64
-            || cache.0.iter().map(|s| s.length).sum::<u64>() + length > 1024 * 1024 * 1024
-        {
+        // Tickets hold bounded readers, not full plaintext copies.
+        while cache.0.len() >= 64 {
             if let Some(old) = cache.0.pop_front() {
                 old.revoked.cancel();
             } else {
@@ -56,7 +53,7 @@ pub(super) async fn prepare(
         }
         cache.0.push_back(Arc::new(Stream {
             ticket: ticket.clone(),
-            file: tokio::sync::Mutex::new(tokio::fs::File::from_std(file)),
+            file,
             length,
             mime,
             revoked: CancellationToken::new(),
@@ -132,15 +129,16 @@ pub(super) async fn serve(
         let copy = async {
             let mut buffer = vec![0; 65536];
             while offset <= end {
-                let mut file = stream.file.lock().await;
-                file.seek(std::io::SeekFrom::Start(offset)).await?;
+                let file = stream.file.clone();
                 let count = (end - offset + 1).min(65536) as usize;
-                file.read_exact(&mut buffer[..count]).await?;
-                drop(file);
+                buffer = tokio::task::spawn_blocking(move || -> Result<_> {
+                    ensure!(file.read_at(offset, &mut buffer[..count])? == count, "short media range");
+                    Ok(buffer)
+                }).await??;
                 writer.write_all(&buffer[..count]).await?;
                 offset += count as u64;
             }
-            Ok::<_, std::io::Error>(())
+            Ok::<_, anyhow::Error>(())
         };
         tokio::select! { _ = copy => (), _ = stream.revoked.cancelled() => () }
     });

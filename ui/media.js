@@ -10,6 +10,7 @@
       this.peers = new Map();
       this.dialog = document.createElement("dialog");
       this.dialog.className = "media-panel";
+      this.dialog.setAttribute("aria-label", "Call");
       this.dialog.dataset.testid = "call-panel";
       this.dialog.innerHTML = `
         <div class="media-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>End-to-end encrypted</span></div>
@@ -18,6 +19,7 @@
         <p data-ui="status" role="status"></p>
         <div data-ui="streams" class="media-streams"></div>
         <time data-ui="timer"></time>
+        <details data-ui="details" hidden><summary>Call details</summary><p data-ui="summary"></p></details>
         <div class="media-actions">
           <button type="button" data-ui="primary"></button>
           <button type="button" data-ui="mute" hidden>Mute</button>
@@ -50,6 +52,9 @@
         button.dataset.state = kind;
         button.setAttribute("aria-label", name);
         button.title = name;
+        if (["mute", "camera", "speaker"].includes(button.dataset.ui)) {
+          button.setAttribute("aria-pressed", String(off || name === "Earpiece"));
+        }
         button.classList.toggle("toggled", off || name === "Earpiece");
         const ico = document.createElement("span");
         ico.className = "media-ico";
@@ -106,12 +111,7 @@
         this.ui.orb.replaceChildren(img);
         if (badge) this.ui.orb.insertAdjacentHTML("beforeend", badge);
       } else if (label && typeof label === "string" && label.trim()) {
-        const words = label.trim().split(/\s+/).slice(0, 2);
-        const mono = words.map(w => Array.from(w)[0] || "").join("").toUpperCase() || "•";
-        const span = document.createElement("span");
-        span.className = "media-monogram";
-        span.textContent = mono;
-        this.ui.orb.replaceChildren(span);
+        this.ui.orb.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></svg>';
         if (badge) this.ui.orb.insertAdjacentHTML("beforeend", badge);
       } else {
         this.ui.orb.innerHTML = icons[kind] || icons.call;
@@ -128,6 +128,10 @@
       this.generation += 1;
       this.setOrb(iconKind, false, false);
       this.ui.title.textContent = title;
+      this.ui.details.hidden = true;
+      this.ui.details.open = false;
+      this.ui.summary.textContent = "";
+      this.dialog.classList.remove("camera-paused", "rear-camera", "pin-left");
       this.ui.status.textContent = "";
       this.ui.timer.textContent = "";
       this.ui.speaker.hidden = this.ui.flip.hidden = true;
@@ -158,7 +162,7 @@
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("Microphone access is unavailable in this view.");
       return navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
-        video: video ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } : false,
+        video: video && !this.receiveOnlyVideo ? { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } : false,
       });
     }
 
@@ -203,6 +207,7 @@
         for (const {pc} of this.peers.values()) {
           await pc.getSenders().find(s => s.track?.kind === "video")?.replaceTrack(track);
         }
+        this.dialog.classList.toggle("rear-camera", facingMode === "environment");
         this.stream.removeTrack(old);
         this.stream.addTrack(track);
         old.stop();
@@ -214,6 +219,7 @@
       if (this.dialog.open || !this.open("call", event.signal.video ? "Incoming video call" : "Incoming voice call", event.signal.video ? "video" : "call")) return;
       this.setOrb(event.signal.video ? "video" : "call", true, false, event.label || "", event.avatar || "");
       this.ringing = event;
+      this.ui.orb.classList.add("is-ringing");
       this.ui.title.textContent = event.label;
       this.status(event.signal.video ? "Incoming video call" : "Incoming voice call");
       this.ui.close.textContent = "Decline";
@@ -242,13 +248,22 @@
       const iceServers = [];
       this.routeHint = "";
       const generation = this.generation;
-      const stream = await this.capture(video);
+      const relayReady = this.request({ action: "call_relay_start", target: room.group ?? room.peers[0], call: id })
+        .catch(() => null);
+      const releaseRelay = () => relayReady.then(relay => {
+        if (relay) this.request({ action: "call_relay_stop", call: id }).catch(() => {});
+      });
+      let stream;
+      try { stream = await this.capture(video); }
+      catch (error) { releaseRelay(); throw error; }
       if (!this.dialog.open || this.mode !== "call" || this.generation !== generation) {
+        releaseRelay();
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       try {
-        const relay = await this.request({ action: "call_relay_start", target: room.group ?? room.peers[0], call: id });
+        const relay = await relayReady;
+        if (!relay) throw new Error("Relay unavailable");
         if (!this.dialog.open || this.generation !== generation) {
           this.request({ action: "call_relay_stop", call: id }).catch(() => {});
           stream.getTracks().forEach(track => track.stop());
@@ -264,21 +279,23 @@
         this.status(this.routeHint.slice(3));
       }
       this.stream = stream;
-      this.active = { id, room, video, iceServers };
+      this.active = { id, room, video, iceServers, incoming: Boolean(this.ringing), started: new Date() };
       this.setOrb(video ? "video" : "call", true, false, room.label || "", room.avatar || "");
       this.ui.title.textContent = room.label;
-      this.dialog.classList.toggle("video-call",video);
-      this.ui.flip.hidden = !video;
+      this.ui.orb.classList.remove("is-ringing");
+      this.dialog.classList.toggle("group-call", room.peers.length > 1);
+      this.dialog.classList.toggle("video-call", video);
+      this.ui.flip.hidden = !video || !!this.receiveOnlyVideo;
       this.ui.speaker.hidden = !(window.SyzweftMediaBridge || navigator.mediaDevices.selectAudioOutput);
       this.ui.speaker.textContent = window.SyzweftMediaBridge ? "Speaker" : "Output";
       this.loud = false;
       this.ui.primary.hidden = true;
       this.ui.mute.hidden = false;
-      this.ui.camera.hidden = !video;
+      this.ui.camera.hidden = !video || !!this.receiveOnlyVideo;
       this.ui.mute.textContent = "Mute";
       this.ui.camera.textContent = "Camera off";
       this.ui.close.textContent = "Hang up";
-      if (video) this.addStream(stream, "You", true);
+      if (video && !this.receiveOnlyVideo) this.addStream(stream, "You", true);
       this.validation = setInterval(() => this.checkRoster(), 4000);
       this.setup = setTimeout(() => {
         if (this.active?.id === id && ![...this.peers.values()].some(p => p.pc.connectionState === "connected")) {
@@ -320,7 +337,10 @@
       const enabled = !tracks[0].enabled;
       for (const track of tracks) track.enabled = enabled;
       if (kind === "audio") this.ui.mute.textContent = enabled ? "Mute" : "Unmute";
-      else this.ui.camera.textContent = enabled ? "Camera off" : "Camera on";
+      else {
+        this.ui.camera.textContent = enabled ? "Camera off" : "Camera on";
+        this.dialog.classList.toggle("camera-paused", !enabled);
+      }
     }
 
     send(to, signal, active = this.active) {
@@ -375,8 +395,10 @@
       peer.work = peer.work.then(async () => {
         if (this.active !== active || this.peers.get(from) !== peer) return;
         if (signal.kind === "join") {
-          await this.send(from, { kind: "present" }, active);
-          await this.offer(from, peer, active);
+          // Only the lower endpoint creates an offer. The other endpoint
+          // needs a presence signal only when it is the offerer.
+          if (active.room.local < from) await this.offer(from, peer, active);
+          else await this.send(from, { kind: "present" }, active);
         } else if (signal.kind === "present") {
           await this.offer(from, peer, active);
         } else if (signal.kind === "offer") {
@@ -412,6 +434,7 @@
       const peer = { pc, work: Promise.resolve(), offered: false, card: null };
       this.peers.set(id, peer);
       this.stream.getTracks().forEach(track => pc.addTrack(track, this.stream));
+      if (active.video && this.receiveOnlyVideo) pc.addTransceiver("video", { direction: "recvonly" });
       pc.ontrack = event => {
         if (this.active !== active || this.peers.get(id) !== peer || peer.card) return;
         const stream = event.streams[0];
@@ -429,7 +452,7 @@
             },500);
           }
           const count = [...this.peers.values()].filter(p => p.pc.connectionState === "connected").length;
-          this.status(`Connected · ${count + 1} participants`);
+          this.status(active.room.group ? `Connected · ${count + 1} participants` : active.video ? "Video call" : "Voice call");
         } else if (pc.connectionState === "failed") {
           this.status("A media connection failed. Check that both devices are reachable.");
         }
@@ -442,11 +465,20 @@
       return new Promise(resolve => {
         const finish = () => {
           clearTimeout(timer);
+          clearTimeout(ready);
+          pc.removeEventListener("icecandidate", candidate);
           pc.removeEventListener("icegatheringstatechange", change);
           resolve();
         };
         const change = () => { if (pc.iceGatheringState === "complete") finish(); };
+        // The local TURN relay is the last route we need. Keep the full
+        // timeout if it hasn't arrived so slow networks still get a chance.
+        let ready;
+        const candidate = e => {
+          if (e.candidate?.type === "relay" && !ready) ready = setTimeout(finish, 100);
+        };
         const timer = setTimeout(finish, 4500);
+        pc.addEventListener("icecandidate", candidate);
         pc.addEventListener("icegatheringstatechange", change);
       });
     }
@@ -462,6 +494,18 @@
       if (this.outputId && media.setSinkId) media.setSinkId(this.outputId).catch(() => {});
       const name = document.createElement("span");
       name.textContent = label;
+      if (muted && this.active.video) {
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+        card.setAttribute("aria-label", "Move self preview");
+        card.onclick = () => this.dialog.classList.toggle("pin-left");
+        card.onkeydown = event => {
+          if (event.key === " " || event.key === "Enter") {
+            event.preventDefault();
+            card.click();
+          }
+        };
+      }
       card.append(media, name);
       this.ui.streams.append(card);
       media.play().catch(() => { media.controls = true; });
@@ -477,7 +521,17 @@
     }
 
     stopCall() {
+      window.SyzweftMediaBridge?.ended?.();
       const active = this.active;
+      if (active && this.connectedAt != null) {
+        const elapsed = Math.floor((performance.now() - this.connectedAt) / 1000);
+        const duration = Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0");
+        this.ui.timer.textContent = duration;
+        this.ui.summary.textContent = [active.incoming ? "Incoming" : "Outgoing",
+          active.video ? "Video" : "Voice", active.started.toLocaleTimeString([], { timeStyle: "short" }),
+          duration].join(" · ");
+        this.ui.details.hidden = false;
+      }
       this.active = null;
       if (active) this.request({ action: "call_relay_stop", call: active.id }).catch(() => {});
       for (const id of this.peers.keys()) this.dropPeer(id);
@@ -487,7 +541,8 @@
       this.ui.mute.hidden = true;
       this.ui.camera.hidden = true;
       this.ui.flip.hidden = this.ui.speaker.hidden = true;
-      this.dialog.classList.remove("video-call");
+      this.ui.orb.classList.remove("is-ringing");
+      this.dialog.classList.remove("video-call", "group-call");
       this.connectedAt = null;
       clearInterval(this.clock);
       clearTimeout(this.timeout);

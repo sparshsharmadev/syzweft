@@ -192,10 +192,10 @@ final class InlineVoiceRecorder {
         controls.addView(slideHint);
 
         ImageButton sendBtn = new ImageButton(host);
-        sendBtn.setImageDrawable(SyzweftDesign.icon(host, R.drawable.chat_send, SyzweftDesign.ON_CRIMSON));
+        sendBtn.setImageDrawable(SyzweftDesign.icon(host, R.drawable.chat_send, SyzweftDesign.ACTION_INK));
         sendBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         sendBtn.setContentDescription("Send");
-        sendBtn.setBackground(SyzweftDesign.pressable(host, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_FULL, true));
+        sendBtn.setBackground(SyzweftDesign.pressable(host, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_FULL, true));
         SpringEngine.attachPress(sendBtn);
         sendBtn.setOnClickListener(v -> finish(true));
         LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
@@ -316,7 +316,7 @@ final class InlineVoiceRecorder {
 
         Wave() {
             super(host);
-            paint.setColor(SyzweftDesign.CRIMSON_BRIGHT);
+            paint.setColor(SyzweftDesign.ACCENT_BRIGHT);
             paint.setStrokeCap(Paint.Cap.ROUND);
         }
 

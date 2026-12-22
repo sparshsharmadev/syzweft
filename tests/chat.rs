@@ -100,7 +100,7 @@ fn assert_encrypted(state: &PathBuf, text: &[u8]) -> anyhow::Result<()> {
 }
 
 #[tokio::test]
-async fn attachment_offer_survives_restart_and_downloads_on_demand() -> anyhow::Result<()> {
+async fn unhosted_delivery_survives_restart_and_caches_before_receipt() -> anyhow::Result<()> {
     let temp = tempfile::tempdir()?;
     let alice_dir = temp.path().join("alice");
     let alice_key = SecretKey::generate();
@@ -142,7 +142,8 @@ async fn attachment_offer_survives_restart_and_downloads_on_demand() -> anyhow::
         .join("chat-files/incoming")
         .join(alice_id.to_string())
         .join(format!("{id}.szw"));
-    assert!(!cache.exists(), "file bytes were received before Save");
+    assert!(cache.is_file(), "receipt before local download finished");
+    alice.close().await;
     let path = temp.path().join("saved.bin");
     bob.save_attachment(alice_id, &id, &path).await?;
     assert_eq!(std::fs::read(&path)?, bytes);
@@ -155,7 +156,6 @@ async fn attachment_offer_survives_restart_and_downloads_on_demand() -> anyhow::
     assert!(bob.save_attachment(alice_id, &id, &path).await.is_err());
     assert_eq!(std::fs::read(&path)?, bytes);
 
-    alice.close().await;
     let export = temp.path().join("saved-again.bin");
     bob.save_attachment(alice_id, &id, &export).await?;
     assert_eq!(std::fs::read(export)?, bytes);
@@ -632,6 +632,7 @@ async fn group_reply_quotes_only_history_the_member_already_has() -> anyhow::Res
     wait_for(|| dave.group_details(&group).is_ok_and(|info| info.revision == 1)).await?;
     let reply = "d".repeat(32);
     alice.apply(Action::SendGroup {
+        expected_revision: Some(1),
         group: group.clone(),
         id: reply,
         text: "That is settled.".into(),
@@ -989,5 +990,109 @@ async fn self_chat_profile_sync_blocking_reporting_and_message_cancel() -> anyho
     assert_eq!(after["reports_count"], 1);
 
     alice.close().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn media_reopens_from_disk_after_sender_and_receiver_exit() -> anyhow::Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde_json::json;
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path().join("recipient");
+    let key = SecretKey::generate();
+    let sender_key = SecretKey::generate();
+    let from = sender_key.public();
+    let to = key.public();
+    let sender = Chat::open(temp.path().join("sender"), sender_key.clone()).await?;
+    let recipient = Chat::open(dir.clone(), key.clone()).await?;
+    sender.pair(&recipient.snapshot()?.invite, "Local media test").await?;
+    let source = temp.path().join("media");
+    let bytes = b"verified media fixture".repeat(25000);
+    std::fs::write(&source, &bytes)?;
+    let mut poster = vec![0xff, 0xd8, 0xff];
+    poster.extend_from_slice(b"private thumbnail fixture");
+    let jpeg = STANDARD.encode(&poster);
+    let mut requests = vec![];
+    for name in ["local.jpg", "local.mp4"] {
+        let id = sender.attach(to, name, tokio::fs::File::open(&source).await?).await?;
+        wait_for(|| recipient.conversation(from, None).unwrap().messages.iter().any(|m| m.id == id)).await?;
+        let mut media = json!({"target":from, "id":id, "outgoing":false, "local_only":true});
+        let scratch = || -> std::io::Result<tokio::fs::File> {
+            Ok(tokio::fs::File::from_std(tempfile::tempfile()?))
+        };
+        wait_for(||sender.conversation(to,None).unwrap().messages.iter().any(|m|m.id==id && m.delivered)).await?;
+        recipient.media_preview(serde_json::from_value(media.clone())?, scratch()?).await?;
+        let cache = dir.join("chat-files/incoming").join(from.to_string()).join(format!("{id}.szw"));
+        assert!(cache.is_file(), "unhosted media should be local on delivery");
+        media["local_only"] = false.into();
+        let preview = temp.path().join(name);
+        let out = tokio::fs::File::create(&preview).await?;
+        let first = recipient.media_preview(serde_json::from_value(media.clone())?, out);
+        let second = recipient.media_preview(serde_json::from_value(media.clone())?, scratch()?);
+        let (a, b) = tokio::try_join!(first, second)?;
+        assert_eq!(a, b);
+        assert_eq!(std::fs::read(preview)?, bytes);
+        assert!(cache.is_file());
+        media["local_only"] = true.into();
+        recipient.apply(serde_json::from_value(json!({"action":"media_poster",
+            "media":media, "data":jpeg, "duration_ms":1250}))?).await?;
+        requests.push(media);
+    }
+    sender.close().await;
+    recipient.close().await;
+    std::fs::remove_file(source)?;
+    let posters = dir.join("media-posters");
+    assert_eq!(std::fs::read_dir(&posters)?.count(), 2);
+    for entry in std::fs::read_dir(&posters)? {
+        assert!(!std::fs::read(entry?.path())?.windows(poster.len()).any(|chunk| chunk == poster));
+    }
+    // Neither user has the original input or a live peer. Seek backwards,
+    // cross age and receiver record boundaries and read the final short block.
+    let check_ranges = |reader: syzweft::chat::MediaReader| -> anyhow::Result<()> {
+        let mut block = vec![0; 68000];
+        for offset in [bytes.len() - 11, 131069, 65529, 0, 393213, 4, bytes.len()] {
+            let n = reader.read_at(offset as u64, &mut block)?;
+            assert_eq!(n, block.len().min(bytes.len() - offset));
+            assert_eq!(&block[..n], &bytes[offset..offset + n]);
+        }
+        Ok(())
+    };
+    let sender = Chat::open(temp.path().join("sender"), sender_key).await?;
+    for media in &requests {
+        let sent = json!({"target":to, "id":media["id"], "outgoing":true, "local_only":true});
+        check_ranges(sender.open_media(serde_json::from_value(sent)?).await?)?;
+    }
+    sender.close().await;
+    let restarted = Chat::open(dir.clone(), key).await?;
+    for media in &requests {
+        check_ranges(restarted.open_media(serde_json::from_value(media.clone())?).await?)?;
+        let read = json!({"action":"media_poster","media":media});
+        let saved = restarted.apply(serde_json::from_value(read.clone())?).await?;
+        assert_eq!(saved["data"], jpeg);
+        assert_eq!(saved["duration_ms"], 1250);
+        let output = temp.path().join("reopened");
+        restarted.media_preview(serde_json::from_value(media.clone())?, tokio::fs::File::create(&output).await?).await?;
+        assert_eq!(std::fs::read(output)?, bytes);
+    }
+    for entry in std::fs::read_dir(posters)? {
+        std::fs::write(entry?.path(), [0; 90])?;
+    }
+    let read = json!({"action":"media_poster","media":requests[0]});
+    assert!(restarted.apply(serde_json::from_value(read)?).await?.is_null());
+    // A damaged middle record must never be served even on repeated reads.
+    let path = dir.join("chat-files/incoming").join(from.to_string())
+        .join(format!("{}.szw", requests[1]["id"].as_str().unwrap()));
+    let mut damaged = std::fs::read(&path)?;
+    damaged[160000] ^= 1;
+    std::fs::write(path, damaged)?;
+    let reader = restarted.open_media(serde_json::from_value(requests[1].clone())?).await?;
+    let mut buf = [0; 12];
+    assert_eq!(reader.read_at(0, &mut buf)?, 12);
+    for _ in 0..2 {
+        assert!(reader.read_at(160000, &mut buf).is_err());
+    }
+    assert_eq!(reader.read_at(0, &mut buf)?, 12);
+    assert_eq!(&buf, &bytes[..12]);
+    restarted.close().await;
     Ok(())
 }

@@ -1,10 +1,10 @@
 [package]
 name = "syzweft"
-version = "0.30.0"
+version = "0.39.0"
 default-run = "syzweft"
 edition = "2024"
 license = "Apache-2.0"
-description = "Direct peer-to-peer transfer prototype for Syzweft"
+description = "Syzweft messenger and local file transfer tools"
 publish = false
 
 [lib]
@@ -37,6 +37,7 @@ rpassword = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+scrypt = { version = "0.12", default-features = false }
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "time"] }
 tokio-util = { version = "0.7", features = ["compat", "rt"] }
@@ -52,11 +53,16 @@ libc = "0.2"
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 rustix = { version = "1.1", features = ["fs"] }
+[target.'cfg(any(unix, windows))'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+webpki-roots = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+# age loads its error messages from embedded files, even in Android debug builds.
+rust-embed = { version = "8", features = ["debug-embed"] }
 jni = "0.21"
 ndk-context = "0.1"
 

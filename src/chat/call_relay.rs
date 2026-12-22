@@ -339,7 +339,7 @@ impl Fabric {
                 .0
         };
         let (connection, receipt) = inner
-            .connect_request(
+            .fetch_device(
                 address,
                 Request::CallMedia {
                     call: self.call.clone(),

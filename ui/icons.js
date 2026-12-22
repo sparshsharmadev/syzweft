@@ -6,6 +6,7 @@
   // Monochrome 1.75px stroke-weight icons (24x24 viewBox, round caps/joins).
   // Wire message reaction payloads ("👍", "❤️", "😂", "😮", "😢", "🙏") remain untouched in mutations.rs.
   const ICONS = Object.freeze(Object.assign(Object.create(null), {
+    "expand": [{d:"M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"}],
     "chats": [{ d: "M21 11a9 9 0 0 1-9 9H3l1.6-4A9 9 0 1 1 21 11Z M8 10h8m-8 4h5" }],
     "calls": [{ d: "M6 3h2l2.2 5.3L8 10.5Q10 14 13.5 16l2.2-2.2L21 16v2q0 3-3 3C10 21 3 14 3 6q0-3 3-3Z" }],
     "phone": [{ d: "M6 3h2l2.2 5.3L8 10.5Q10 14 13.5 16l2.2-2.2L21 16v2q0 3-3 3C10 21 3 14 3 6q0-3 3-3Z" }],
@@ -47,6 +48,7 @@
     "camera-off": [{ d: "M10.5 6H13q2 0 2 2v3.5m0 4v.5q0 2-2 2H5q-2 0-2-2V8q0-2 2-2h1m9 4 6-3v9.5L16 14M3 3l18 18" }],
     "video": [{ d: "M5 6h8q2 0 2 2v8q0 2-2 2H5q-2 0-2-2V8q0-2 2-2Zm10 4 6-3v10l-6-3" }],
     "flip-camera": [{ d: "M20 10a8 8 0 0 0-13.7-3.7M20 5v5h-5M4 14a8 8 0 0 0 13.7 3.7M4 19v-5h5" }],
+    "zoom-out": [{ d: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6M7 10h6" }],
     "zoom-in": [{ d: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6M10 7v6m-3-3h6" }],
     "check": [{ d: "M5 13l4.5 4.5L19 7" }],
     "check-double": [{ d: "M2.5 13l4.3 4.3L15 8m-5.5 7.2 2.3 2.1L21.5 7" }],

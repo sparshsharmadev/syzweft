@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
-const { locate, hexId } = require("./desktop_helpers.cjs");
+const { locate, hexId, chooseAttachment } = require("./desktop_helpers.cjs");
 const {
   auditAestheticR1,
   auditViewportOverflow,
@@ -343,7 +343,7 @@ function makeTier3And4Tests() {
       writeFileSync(fp, await c.makePngBuffer(alice.page, 120, 120));
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: readFileSync(fp).length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.waitForFunction(() => document.querySelector(".preview-card img, [data-testid='message-item'] img")?.naturalWidth === 120);
       const src = await alice.page.locator(".preview-card img, [data-testid='message-item'] img").first().getAttribute("src");
@@ -406,7 +406,7 @@ function makeTier3And4Tests() {
         const fp = path.join(c.root, name);
         writeFileSync(fp, await c.makePngBuffer(alice.page, w, h));
         await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: readFileSync(fp).length } }));
-        await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+        await chooseAttachment(alice.page, c.mode);
         await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
         await alice.page.unroute("**/api/pick");
       }
@@ -527,7 +527,7 @@ function makeTier3And4Tests() {
       writeFileSync(fp, await c.makePngBuffer(alice.page, 100, 100));
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fp, size: readFileSync(fp).length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.waitForFunction(() => document.querySelector(".preview-card img, [data-testid='message-item'] img")?.naturalWidth === 100);
       const src = await alice.page.locator(".preview-card img, [data-testid='message-item'] img").first().getAttribute("src");

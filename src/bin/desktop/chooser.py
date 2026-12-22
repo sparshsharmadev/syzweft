@@ -17,6 +17,13 @@ if save:
     dialog.set_do_overwrite_confirmation(True)
     if sys.argv[2]:
         dialog.set_current_name(sys.argv[2])
+elif len(sys.argv) > 4 and sys.argv[4]:
+    for label, patterns in [(sys.argv[3], sys.argv[4]), ("All files", "*")]:
+        category = Gtk.FileFilter()
+        category.set_name(label)
+        for pattern in patterns.split():
+            category.add_pattern(pattern)
+        dialog.add_filter(category)
 if dialog.run() == Gtk.ResponseType.ACCEPT:
     name = dialog.get_filename()
     if name:

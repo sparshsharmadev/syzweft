@@ -177,7 +177,7 @@ impl Chat {
     }
 
     pub(super) fn publish_typing(&self, target: &str) -> Result<()> {
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         if target.parse::<EndpointId>().ok() == Some(local) {
             return Ok(());
         }
@@ -237,7 +237,7 @@ impl Inner {
         if !history.privacy.typing {
             return Vec::new();
         }
-        let Ok((group, revision, members)) = history.activity_room(target, self.endpoint.id())
+        let Ok((group, revision, members)) = history.activity_room(target, self.local_id())
         else {
             return Vec::new();
         };
@@ -269,7 +269,7 @@ impl Inner {
         revision: u64,
         activity: Activity,
     ) -> Result<Receipt> {
-        let local = self.endpoint.id();
+        let local = self.local_id();
         let target = group.clone().unwrap_or_else(|| peer.to_string());
         let Ok((room, current_revision, members)) = store.history.activity_room(&target, local)
         else {

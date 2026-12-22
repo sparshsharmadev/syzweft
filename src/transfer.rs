@@ -168,7 +168,8 @@ pub async fn receive(
     output: &Path,
     passphrase: &SecretString,
 ) -> Result<()> {
-    receive_payload(connection, from, output, passphrase, None, |_| {}).await
+    receive_payload(connection, from, output, passphrase, None, None, |_| {}).await?;
+    Ok(())
 }
 
 pub(crate) async fn receive_attachment(
@@ -177,9 +178,10 @@ pub(crate) async fn receive_attachment(
     output: &Path,
     passphrase: &SecretString,
     advertised: (u64, Hash),
+    preview: Option<&mut File>,
     progress: impl Fn(u64),
-) -> Result<()> {
-    receive_payload(connection, from, output, passphrase, Some(advertised), progress).await
+) -> Result<bool> {
+    receive_payload(connection, from, output, passphrase, Some(advertised), preview, progress).await
 }
 
 async fn receive_payload(
@@ -188,8 +190,9 @@ async fn receive_payload(
     output: &Path,
     passphrase: &SecretString,
     advertised: Option<(u64, Hash)>,
+    preview: Option<&mut File>,
     progress: impl Fn(u64),
-) -> Result<()> {
+) -> Result<bool> {
     let (mut receipt, mut incoming) = timeout(CONTROL_TIMEOUT, connection.accept_bi())
         .await
         .context("sender did not open a transfer stream")??;
@@ -222,6 +225,9 @@ async fn receive_payload(
         checkpoint.restart().await?;
     }
 
+    // The viewer owns a private, unpublished scratch file. A resumed transfer
+    // has a sealed prefix, so it must use the normal verified local export.
+    let mut preview = preview.filter(|_| offset == 0);
     progress(offset);
     let mut remaining = length - offset;
     let mut buffer = vec![0; sealed::CHUNK_SIZE];
@@ -231,6 +237,11 @@ async fn receive_payload(
         AsyncReadExt::read_exact(&mut incoming, chunk)
             .await
             .context("read complete transfer chunk")?;
+        // append encrypts in place. Capture the bytes first, but never expose
+        // them to a viewer until publish verifies the entire advertised digest.
+        if let Some(out) = preview.as_deref_mut() {
+            out.write_all(chunk).await?;
+        }
         checkpoint.append(chunk).await?;
         remaining -= size as u64;
         progress(length - remaining);
@@ -242,7 +253,11 @@ async fn receive_payload(
     receipt.write_all(&SAVED).await?;
     receipt.finish()?;
     eprintln!("Saved {length} verified bytes in sealed file {}.", output.display());
-    Ok(())
+    if let Some(out) = preview {
+        out.flush().await?;
+        return Ok(true);
+    }
+    Ok(false)
 }
 
 async fn hash_bytes(file: &mut (impl AsyncRead + Unpin + ?Sized), mut remaining: u64) -> Result<Sha256> {

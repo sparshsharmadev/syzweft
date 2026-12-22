@@ -1,14 +1,25 @@
 # Syzweft
 
-Syzweft is an open-source messenger for Android and Linux. Chats, groups, voice
-notes, and calls travel between reachable devices. Chats and queued messages
-live on the devices, and live relays can forward traffic without a cloud inbox.
+Syzweft is an open-source messenger for Android and Linux. Chat history
+lives on your devices. The hosted account service can temporarily queue
+encrypted one-to-one texts, photos, videos and files when the recipient is offline.
 
 ## Desktop and Android development preview
 
-The current source adds conversation filters, a desktop navigation rail,
-Android bottom navigation and a shared color palette. For the separate
-Android preview, build with `SYZWEFT_SIDE_BY_SIDE=1` and the same output
+The current source uses the original Syzweft artwork, bundled Inter,
+pure black backgrounds and blue accents. Sending a file or completing its first download
+keeps an encrypted original in the app’s private storage. Hosted accounts can upload encrypted copies from Android or Linux for later collection. When hosting
+is unavailable, updated clients automatically receive direct transfers up to
+512 MiB. [See offline delivery and linked devices](docs/account-backups.md#receiving-files-after-the-sender-goes-offline). Recent thumbnails are cached separately on disk
+(up to 256 encrypted JPEGs, 192 KiB each). They can be rebuilt locally and
+are excluded from chat backups. After the first transfer, video playback
+and seeking work offline on both clients. The player reads authenticated
+ranges from the encrypted original, including after a restart. The first
+open unlocks the file key. Locking clears decrypted previews and closes
+the readers. Saving a separate copy still processes the entire file.
+The default [account service](docs/account-backups.md) recovers your identity and the last uploaded encrypted profile. Export an encrypted backup for chats and files before removing app data.
+Before uninstalling on Android, [save an encrypted chat backup](docs/android-backups.md).
+For the separate Android preview, build with `SYZWEFT_SIDE_BY_SIDE=1` and the same output
 directory as your previous preview. It uses `dev.syzweft.preview`, with
 separate storage from `dev.syzweft.signingtest`. Android keeps the existing package
 and test key for compatible upgrades. Use the original build directory or
@@ -41,6 +52,11 @@ development builds still accept their original state paths.
 
 ## Start a conversation
 
+In Internet mode, search for an exact **@username** and tap **Message**.
+For a recipient with a registered mailbox, one check on the sending device
+means you can disconnect. The recipient has up to seven days to pick up
+the text. [See offline delivery](docs/account-backups.md#sending-while-someone-is-offline).
+
 Run `cargo run --locked --bin syzweft-desktop` on Fedora, or open the v0.30 Android
 debug app. Each person chooses a passphrase on first use and uses it to unlock Chats later. Choose
 **New chat → Invite someone** to show a QR code or send a single-use link to someone you trust. On
@@ -51,31 +67,55 @@ reachable until the other person connects. Syzweft uses direct connections
 with Iroh’s shared public relay as a fallback. Existing contacts stay paired. For
 a self-hosted relay, enter the same HTTPS URL on both devices in advanced network
 settings. The relay forwards encrypted traffic between reachable devices.
-Offline messages stay queued on the sender’s device until acknowledged. Queued messages
+Without a hosted mailbox, messages stay in the local outbox. Queued messages
 retry when both devices can connect, including after reopening Syzweft and
 unlocking. Android also refreshes routes and retries when the default network changes.
 
 ### Incoming messages and calls in the development preview
 
-Update both peers and open their chats at the same time once. Each unlocked
-Android device shares a dedicated receiving address and public encryption key
-with its paired contacts. Old builds can still send directly while both
-devices are open. Allow notifications for incoming calls and messages.
+Unlock the updated Android app online once and allow notifications. Check
+**Settings → Background delivery** for Android push status. Open both peers
+together once for a call route exchange. The Android preview uses Firebase
+Cloud Messaging (FCM) with the standard Android battery settings. A hosted
+primary account registers its device token with the Syzweft Worker. When
+push is connected, swiping the task away closes the active session and
+stops the live receiver. The next alert can arrive without an open app window. A manual
+Android force stop requires reopening the app.
 
-Closing the Android task locks the vault. An ongoing foreground service can
-still receive signed, encrypted messages, attachment offers and call invites.
-The notification hides chat content. Choose **Unlock to answer** to open the
-vault before joining a call. Media files need a reachable sender when you
-open or save them. The receiver resumes after Android restarts the service
-or after the first device unlock following a reboot, subject to system policy.
+For queued direct messages and hosted file offers, FCM carries an inbox
+hint with device-specific digests. Message text, photos, audio and filenames
+stay out of the push payload. When notification previews are enabled, Android
+shows the sender from local contact data and can fetch a batch of sealed
+messages to decrypt a preview on the device. A preview never acknowledges
+delivery. If the fetch is unavailable the alert may initially show only the
+name. **Settings → Privacy → Notification previews** hides the name and
+content when switched off. App lock also hides previews. Android and desktop
+notification history can retain previews after they appear. Incoming calls use short-lived, signed, sealed
+envelopes. Routing information, including device IDs, call type, time and
+group ID when applicable, is visible to the push transport. The phone checks
+the sender against its existing contact and linked-device policy.
 
-If alerts arrive late, open **Settings → Background delivery** and allow
-unrestricted battery use for Syzweft. On vivo and iQOO phones, also check
-**Battery → Background power control → Syzweft → Allow background power usage**.
-These settings can increase battery use. Android
-Force stop requires reopening the app. There is no cloud store or push service.
-Both devices need a working direct or configured relay path. A sender keeps
-undelivered messages queued. Calls require a live connection.
+On Android, **Settings → Background delivery → Full-screen calls** opens
+the system permission on Android 14 and later. With permission, a call can
+wake a locked screen. Allow the microphone and, for video, the camera before
+testing. Answering uses the call screen without unlocking the phone.
+Tap the ongoing call notification to return to a call. If the phone is
+locked and camera permission is missing, incoming video can be answered
+with audio only. Live media requires connectivity.
+
+By default, after signing in, Android Keystore protects a local copy of the
+device key for quick resume. The app can reopen the encrypted store on this
+device without prompting for your password. A lock-screen answer restricts
+the native interface to call actions until the main app opens. **Lock Syzweft**
+removes the saved session until the next sign-in. Enable **Settings → Privacy
+→ App lock** to require authentication on each cold start, including when
+answering a call after closing Syzweft. Existing biometric users keep this
+protection. Switching off app lock also disables biometric unlock.
+Android settings, device policy and connectivity can delay or prevent delivery.
+
+The standalone APK, direct-only mode and devices without push registration
+use the live Android receiver. Direct group traffic and unhosted files still
+need a reachable device. See [the push build instructions](hardware/android/push/README.md).
 
 The receiver uses an Android Keystore-wrapped transport credential independent
 of vault keys and biometric unlock. It authenticates the sender, checks paired
@@ -93,9 +133,18 @@ default relay so they can run alongside chat.
 
 Use **Attach file** in Messages to share an original-quality file. Syzweft keeps an
 encrypted copy on the sender and queues a small file offer in the conversation.
-The recipient chooses **Save file** while the sender is reachable. Interrupted
+Choose **Save file** to export a copy. The public service removes an encrypted file when all participating devices confirm a saved copy. Files are limited to 512 MiB each and expire after 14 days if confirmations are missing. Private Linux hosts keep copies for 30 days. Interrupted direct
 downloads can resume from verified bytes. After a download, you can save another
 copy from the encrypted local cache even if the sender has gone offline.
+
+## Read a document
+
+Select a file name in a chat or in **Shared media → Docs**. Syzweft retrieves
+the original on first open and uses the encrypted local copy on later opens.
+The reader supports PDFs up to 64 MiB and UTF-8 text, Markdown, SVG and common
+source files up to 1 MiB. Code appears as text. Markdown formatting is basic.
+Desktop PDF display uses the browser's PDF viewer. Android supports page
+navigation and pinch zoom. Use **Save** for larger or unsupported files.
 
 ## Unread messages and alerts
 
@@ -304,6 +353,25 @@ python3 hardware/probe.py tpm
 Reuse the output directory of an earlier APK build to keep the same local
 Android signing certificate when upgrading an installation that already owns
 the Keystore key. A first-time install can use a new build directory.
+
+### Native x86-64 Android emulator
+
+Install the Rust `x86_64-linux-android` target for an x86-64 emulator.
+Running the ARM build through translation can stall network discovery during
+setup. The APK builder reads the ABI from the supplied JNI library. Set
+`PREVIEW_DIR` to your existing preview build directory to reuse its key.
+
+```sh
+CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$SYZWEFT_NDK_BIN/x86_64-linux-android31-clang" \
+CC_x86_64_linux_android="$SYZWEFT_NDK_BIN/x86_64-linux-android31-clang" \
+AR_x86_64_linux_android="$SYZWEFT_NDK_BIN/llvm-ar" \
+cargo build --config hardware/android/media-profile.toml --locked --target x86_64-linux-android --lib
+SYZWEFT_SIDE_BY_SIDE=1 bash hardware/android/build.sh "$PREVIEW_DIR" \
+  target/x86_64-linux-android/debug/libsyzweft.so
+adb -e install -r "$PREVIEW_DIR/syzweft-debug.apk"
+```
+
+### TPM probe
 
 The physical TPM command needs access to `/dev/tpmrm0`. To test the Linux
 signing flow without that access, run `python3 hardware/probe.py simulator`

@@ -71,8 +71,12 @@ impl Header {
         let mut envelope = vec![0; size];
         file.read_exact(&mut envelope).await?;
 
+        Self::unlock(&envelope, passphrase)
+    }
+
+    fn unlock(envelope: &[u8], passphrase: &SecretString) -> Result<Self> {
         let decryptor =
-            Decryptor::new(envelope.as_slice()).context("read receiver key envelope")?;
+            Decryptor::new(envelope).context("read receiver key envelope")?;
         ensure!(
             decryptor.is_scrypt(),
             "receiver key must be passphrase protected"
@@ -118,6 +122,10 @@ impl Header {
         file.read_exact(nonce.as_mut()).await?;
         file.read_exact(chunk).await?;
         file.read_exact(tag.as_mut()).await?;
+        self.authenticate(offset, chunk, nonce, tag)
+    }
+
+    fn authenticate(&self, offset: u64, chunk: &mut [u8], nonce: XNonce, tag: Tag) -> io::Result<()> {
         self.cipher
             .decrypt_inout_detached(&nonce, &self.associated_data(offset), chunk.into(), &tag)
             .map_err(|_| {
@@ -282,6 +290,17 @@ pub(crate) async fn export_to_file_with_progress(
     passphrase: &SecretString,
     progress: impl Fn(u64),
 ) -> Result<u64> {
+    let length = export_stream(input, &mut destination, passphrase, progress).await?;
+    destination.sync_all().await?;
+    Ok(length)
+}
+
+pub(crate) async fn export_stream(
+    input: &Path,
+    mut destination: impl tokio::io::AsyncWrite + Unpin,
+    passphrase: &SecretString,
+    progress: impl Fn(u64),
+) -> Result<u64> {
     let mut input = open_payload(input).await?;
     let header = Header::read(&mut input, passphrase).await?;
     let mut offset = 0;
@@ -307,7 +326,6 @@ pub(crate) async fn export_to_file_with_progress(
         "sealed file does not match its SHA-256"
     );
     destination.flush().await?;
-    destination.sync_all().await?;
     Ok(header.length)
 }
 
@@ -386,4 +404,62 @@ fn open_locked(path: &Path) -> Result<File> {
         );
     }
     Ok(File::from_std(file))
+}
+
+/// Seek within a completed receive. Only the record being read is kept in
+/// memory, and no bytes from it are exposed before authentication succeeds.
+pub(crate) struct RangeReader {
+    file: fs::File,
+    header: Header,
+    base: u64,
+    cached: Option<u64>,
+    block: Zeroizing<Vec<u8>>,
+}
+
+impl RangeReader {
+    pub fn open(mut file: fs::File, key: &SecretString, length: u64, digest: Hash) -> Result<Self> {
+        use io::Seek;
+        let mut magic = [0; MAGIC.len()];
+        file.read_exact(&mut magic)?;
+        ensure!(&magic == MAGIC, "not a Syzweft sealed file");
+        let mut prefix = [0; 4];
+        file.read_exact(&mut prefix)?;
+        let size = u32::from_be_bytes(prefix) as usize;
+        ensure!(size <= MAX_ENVELOPE, "receiver key envelope is too large");
+        let mut envelope = vec![0; size];
+        file.read_exact(&mut envelope)?;
+        let header = Header::unlock(&envelope, key)?;
+        ensure!(header.length == length && header.digest == digest, "media metadata changed");
+        let base = file.stream_position()?;
+        let records = length.div_ceil(CHUNK_SIZE as u64);
+        ensure!(file.metadata()?.len() == base + length + records * RECORD_OVERHEAD, "incomplete local media");
+        Ok(Self { file, header, base, cached: None, block: Zeroizing::new(vec![0; CHUNK_SIZE]) })
+    }
+
+    pub fn read_exact_at(&mut self, mut offset: u64, mut out: &mut [u8]) -> io::Result<()> {
+        use io::Seek;
+        while !out.is_empty() {
+            let index = offset / CHUNK_SIZE as u64;
+            let start = index * CHUNK_SIZE as u64;
+            let size = chunk_size(self.header.length - start);
+            if self.cached != Some(index) {
+                self.cached = None;
+                let pos = self.base + index * (CHUNK_SIZE as u64 + RECORD_OVERHEAD);
+                self.file.seek(SeekFrom::Start(pos))?;
+                let mut nonce = XNonce::default();
+                let mut tag = Tag::default();
+                self.file.read_exact(nonce.as_mut())?;
+                self.file.read_exact(&mut self.block[..size])?;
+                self.file.read_exact(tag.as_mut())?;
+                self.header.authenticate(start, &mut self.block[..size], nonce, tag)?;
+                self.cached = Some(index);
+            }
+            let available = &self.block[(offset - start) as usize..size];
+            let count = available.len().min(out.len());
+            out[..count].copy_from_slice(&available[..count]);
+            offset += count as u64;
+            out = &mut out[count..];
+        }
+        Ok(())
+    }
 }

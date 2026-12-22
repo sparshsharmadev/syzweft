@@ -3,22 +3,19 @@ package dev.syzweft.signingtest;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
-import android.net.Uri;
 import android.os.ParcelFileDescriptor;
-import android.provider.MediaStore;
-import android.text.TextUtils;
 import android.text.format.Formatter;
+import android.util.Base64;
 import android.util.LruCache;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -30,18 +27,17 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.MediaController;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.VideoView;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +52,8 @@ final class MediaCache {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     // Explicit large downloads must never block visible thumbnails.
     private static final ExecutorService LARGE = Executors.newSingleThreadExecutor();
+    // A tap on a saved clip should never queue behind a remote download.
+    private static final ExecutorService PLAYBACK = Executors.newSingleThreadExecutor();
     private static final long AUTO = 16L << 20;
     private static final long LIMIT = 1L << 30;
 
@@ -71,54 +69,19 @@ final class MediaCache {
     };
 
     private volatile int generation;
-    private Dialog viewer;
+    private Dialog viewer, editor, infoSheet;
+    private DocumentReader document;
+
+    void openDocument(String peer, JSONObject message) {
+        if (document != null) document.dismiss();
+        document = new DocumentReader(host, IO, peer, message);
+    }
     private volatile File playing;
 
     MediaCache(Activity host) {
         this.host = host;
         int screenW = host.getResources().getDisplayMetrics().widthPixels;
         maxInlineWidth = Math.min(dp(280), Math.max(dp(180), screenW - dp(84)));
-    }
-
-    // The same immutable bytes go to JNI and the local viewer. Only an outgoing
-    // message whose authenticated SHA-256 matches can select this session file.
-    void attach(String recipient, String name, long length, ParcelFileDescriptor source) throws Exception {
-        int session = generation;
-        if (length <= AUTO || length > LIMIT
-                || !name.toLowerCase(Locale.ROOT).matches(".*[.](mp4|mov|webm|mkv)")
-                || host.getCacheDir().getUsableSpace() < length * 3 + (64L << 20)) {
-            NativeTransfer.chatAttach(recipient, name, source.getFd());
-            return;
-        }
-        android.system.Os.lseek(source.getFileDescriptor(), 0, android.system.OsConstants.SEEK_SET);
-        File copy = temporary(host, ".video");
-        try {
-            java.security.MessageDigest hash = java.security.MessageDigest.getInstance("SHA-256");
-            try (java.io.InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(
-                     ParcelFileDescriptor.dup(source.getFileDescriptor()));
-                 OutputStream out = new java.security.DigestOutputStream(new java.io.FileOutputStream(copy), hash)) {
-                byte[] buf = new byte[262144];
-                long written = 0;
-                for (int n; (n = in.read(buf)) != -1; ) {
-                    if (generation != session || (written += n) > length) {
-                        throw new IOException("File changed during send");
-                    }
-                    out.write(buf, 0, n);
-                }
-                if (written != length) {
-                    throw new IOException("File size changed. Select it again.");
-                }
-            }
-            org.json.JSONArray digest = new org.json.JSONArray();
-            for (byte b : hash.digest()) digest.put(b & 255);
-            try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)) {
-                if (session != generation) return;
-                NativeTransfer.chatAttach(recipient, name, fd.getFd());
-            }
-            if (remember(session, "sent:" + digest, copy)) copy = null;
-        } finally {
-            if (copy != null) copy.delete();
-        }
     }
 
     private synchronized boolean remember(int session, String key, File file) {
@@ -138,9 +101,9 @@ final class MediaCache {
         return true;
     }
 
-    // Display hint only; Rust core still verifies the entire sealed file.
+    // Display hint only; Rust validates the local original and authenticates each video range.
     static boolean hasLocalPayload(Context context, String peer, JSONObject message) {
-        if (message.optBoolean("outgoing")) return true;
+        if (message.optBoolean("outgoing") || message.optBoolean("local_payload")) return true;
         String id = message.optString("id");
         String author = message.optString("author");
         if (!id.matches("[0-9a-f]{32}")) return false;
@@ -182,6 +145,9 @@ final class MediaCache {
         durations.clear();
         aspectRatios.clear();
         generation++;
+        if (document != null) { document.dismiss(); document=null; }
+        if (infoSheet != null) infoSheet.dismiss();
+        if (editor != null) editor.dismiss();
         if (viewer != null) viewer.dismiss();
         files.clear();
         clear(host);
@@ -244,15 +210,53 @@ final class MediaCache {
     }
 
     private void applyInlineBounds(FrameLayout root, float aspect, boolean tile) {
+        // The gallery assigns its own weighted columns. Decoding must not reset them.
         if (tile) {
-            int size = dp(112);
-            root.setLayoutParams(new LinearLayout.LayoutParams(size, size));
             return;
         }
         int w = maxInlineWidth;
         int h = Math.max(dp(96), Math.min(dp(360), Math.round(w / clampAspect(aspect))));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(w, h);
+        // ThreadAdapter hosts inline cards in a FrameLayout, including after async decode.
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
         root.setLayoutParams(lp);
+    }
+
+    // The core keeps small, encrypted posters across locks. Full decrypted
+    // files and bitmaps still belong only to the current unlocked session.
+    private Bitmap readPoster(JSONObject media, String key, int session) {
+        try {
+            String raw = NativeTransfer.chatAction(new JSONObject()
+                .put("action", "media_poster").put("media", media).toString());
+            if (raw == null || raw.equals("null")) return null;
+            JSONObject result = new JSONObject(raw);
+            byte[] jpeg = Base64.decode(result.getString("data"), Base64.DEFAULT);
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, opts);
+            if (opts.outWidth <= 0 || opts.outHeight <= 0 || Math.max(opts.outWidth, opts.outHeight) > 720) return null;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+            synchronized (this) {
+                if (generation != session) return null;
+                if (bitmap != null) durations.put(key, result.optInt("duration_ms"));
+            }
+            return bitmap;
+        } catch (Exception missing) {
+            return null;
+        }
+    }
+
+    private void writePoster(JSONObject media, Bitmap bitmap, int duration, int session) {
+        try {
+            float scale = Math.min(1f, 640f / Math.max(bitmap.getWidth(), bitmap.getHeight()));
+            Bitmap small = Bitmap.createScaledBitmap(bitmap, Math.max(1, Math.round(bitmap.getWidth() * scale)),
+                Math.max(1, Math.round(bitmap.getHeight() * scale)), true);
+            ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
+            if (!small.compress(Bitmap.CompressFormat.JPEG, 78, jpeg) || jpeg.size() > 192 * 1024
+                    || session != generation) return;
+            NativeTransfer.chatAction(new JSONObject().put("action", "media_poster")
+                .put("media", media).put("data", Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP))
+                .put("duration_ms", Math.max(0, duration)).toString());
+        } catch (Exception ignored) { /* A disposable thumbnail must never prevent playback. */ }
     }
 
     FrameLayout card(String peer, JSONObject message, boolean tile) {
@@ -300,6 +304,12 @@ final class MediaCache {
         TextView pillText = new TextView(host);
         SyzweftDesign.applyText(pillText, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
             SyzweftDesign.TEXT_PRIMARY, true);
+        pillText.setSingleLine(true);
+        pillText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (tile) {
+            pill.setPadding(dp(7), dp(6), dp(7), dp(6));
+            piLp.setMarginEnd(dp(3));
+        }
         pill.addView(pillText);
         root.addView(pill, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
@@ -312,7 +322,7 @@ final class MediaCache {
         long bytes = attachment.optLong("length");
         boolean onDevice = hasLocalPayload(host, peer, message);
         String sizeText = Formatter.formatFileSize(host, bytes);
-        String posterKey = key + ":" + (tile ? dp(112) : maxInlineWidth);
+        String posterKey = key;
 
         if (onDevice) {
             pillIcon.setVisibility(video ? View.VISIBLE : View.GONE);
@@ -321,34 +331,55 @@ final class MediaCache {
         } else {
             pillIcon.setVisibility(View.VISIBLE);
             pillIcon.setImageDrawable(SyzweftDesign.icon(host, R.drawable.chat_download, SyzweftDesign.TEXT_PRIMARY));
-            pillText.setText("Download · " + sizeText);
+            pillText.setText(tile ? sizeText : "Download · " + sizeText);
         }
         root.setContentDescription(pillText.getText() + " · " + name);
 
         boolean[] explicit = { false };
         int session = generation;
-        int decodeBound = tile ? dp(160) : 960;
+        int decodeBound = 640;
 
         Runnable load = () -> {
             if (session != generation) return;
             root.setEnabled(false);
-            pillIcon.setVisibility(View.GONE);
-            pillText.setText(onDevice ? "Opening…" : "Receiving · " + sizeText);
-            (bytes > AUTO ? LARGE : IO).execute(() -> {
+            boolean localOnly = onDevice || !explicit[0] || hasLocalPayload(host, peer, message);
+            boolean playLocal = video && localOnly && explicit[0];
+            if (!playLocal) {
+                pillIcon.setVisibility(View.GONE);
+                pillText.setText(localOnly ? "Opening…" : "Receiving · " + sizeText);
+            }
+            (playLocal ? PLAYBACK : bytes > AUTO ? LARGE : IO).execute(() -> {
                 if (session != generation) return;
                 File scratch = null;
                 try {
+                    JSONObject request = new JSONObject()
+                        .put("target", peer)
+                        .put("author", message.opt("author"))
+                        .put("id", message.getString("id"))
+                        .put("outgoing", message.getBoolean("outgoing"))
+                        .put("allow_large", bytes > AUTO)
+                        .put("local_only", localOnly);
                     File cached = files.get(key);
-                    if (cached == null || !cached.exists()) {
+                    if (cached != null && !cached.isFile()) cached = null;
+                    Bitmap poster = posters.get(posterKey);
+                    if (poster == null && onDevice && !explicit[0]) {
+                        poster = readPoster(request, key, session);
+                    }
+                    if (session != generation) return;
+                    boolean createPoster = poster == null;
+                    if (!video && cached == null && !explicit[0] && poster == null && bytes > AUTO) {
+                        host.runOnUiThread(() -> {
+                            if (session != generation) return;
+                            pillIcon.setVisibility(video ? View.VISIBLE : View.GONE);
+                            pillText.setText(video ? "Play video" : "Open photo");
+                            root.setEnabled(true);
+                        });
+                        return;
+                    }
+                    if (!video && cached == null && (poster == null || explicit[0])) {
                         int dot = name.lastIndexOf('.');
                         String suffix = dot >= 0 ? name.substring(dot) : ".bin";
                         scratch = temporary(host, suffix);
-                        JSONObject request = new JSONObject()
-                            .put("target", peer)
-                            .put("author", message.opt("author"))
-                            .put("id", message.getString("id"))
-                            .put("outgoing", message.getBoolean("outgoing"))
-                            .put("allow_large", bytes > AUTO);
                         try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(scratch, ParcelFileDescriptor.MODE_READ_WRITE)) {
                             NativeTransfer.chatMediaPreview(request.toString(), fd.getFd());
                         }
@@ -357,13 +388,18 @@ final class MediaCache {
                         scratch = null;
                     }
                     final File source = cached;
-                    Bitmap poster = posters.get(posterKey);
                     int duration = durations.getOrDefault(key, 0);
                     float detectedAspect = aspectRatios.getOrDefault(key, 0f);
 
-                    if (video && (poster == null || detectedAspect <= 0f)) {
-                        try (MediaMetadataRetriever reader = new MediaMetadataRetriever()) {
-                            reader.setDataSource(source.getPath());
+                    if (poster != null && detectedAspect <= 0f) {
+                        detectedAspect = clampAspect(poster.getWidth() / (float) poster.getHeight());
+                    }
+                    if (video && poster == null) {
+                        LocalVideo.Source local = new LocalVideo.Source(request.toString(), bytes);
+                        request.put("local_only", true);
+                        try (LocalVideo.Source input = local;
+                             MediaMetadataRetriever reader = new MediaMetadataRetriever()) {
+                            reader.setDataSource(input);
                             String durStr = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
                             if (durStr != null) duration = Integer.parseInt(durStr);
                             String wStr = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
@@ -386,7 +422,7 @@ final class MediaCache {
                                 }
                             }
                         } catch (Exception unsupported) { /* Keep native playback and download available. */ }
-                    } else if (!video && (poster == null || detectedAspect <= 0f)) {
+                    } else if (!video && poster == null) {
                         DecodedPhoto photo = decodePhotoWithExif(source, decodeBound);
                         if (photo != null) {
                             poster = photo.bitmap;
@@ -403,12 +439,22 @@ final class MediaCache {
                         if (duration > 0) durations.put(key, duration);
                         aspectRatios.put(key, finalAspect);
                     }
+                    final String localRequest = request.put("local_only", true).toString();
+                    final LocalVideo.Source playback = video && explicit[0]
+                        ? new LocalVideo.Source(localRequest, bytes) : null;
                     final Bitmap thumb = poster;
                     final String vidDuration = InlineVoiceRecorder.duration(duration);
                     host.runOnUiThread(() -> {
-                        if (session != generation || host.isDestroyed()) return;
+                        if (session != generation || host.isDestroyed()) {
+                            if (playback != null) playback.close();
+                            return;
+                        }
                         applyInlineBounds(root, finalAspect, tile);
                         image.setImageBitmap(thumb);
+                        if (thumb != null && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                            image.setAlpha(.2f);
+                            image.animate().alpha(1f).setDuration(180).start();
+                        }
                         root.setContentDescription((video ? "Play " : "View ") + name);
                         if (video) {
                             pillIcon.setVisibility(View.VISIBLE);
@@ -426,20 +472,24 @@ final class MediaCache {
                         root.setEnabled(true);
                         root.setOnClickListener(v -> {
                             SpringEngine.Haptics.tick(v);
-                            if (source.exists()) show(source, name, video);
+                            if (source != null && source.exists()) show(source, name, null, localRequest);
                             else cardLoad(root);
                         });
-                        if (explicit[0] && root.isShown() && host.hasWindowFocus() && source.exists()) {
-                            show(source, name, video);
+                        if (explicit[0] && root.isShown() && root.hasWindowFocus()
+                                && (playback != null || (source != null && source.exists()))) {
+                            show(source, name, playback, localRequest);
+                        } else if (playback != null) {
+                            playback.close();
                         }
                     });
+                    if (createPoster && thumb != null) writePoster(request, thumb, duration, session);
                 } catch (Exception e) {
                     host.runOnUiThread(() -> {
                         if (session != generation) return;
                         pill.setVisibility(View.VISIBLE);
                         pillIcon.setVisibility(View.VISIBLE);
                         pillIcon.setImageDrawable(SyzweftDesign.icon(host, R.drawable.chat_retry, SyzweftDesign.STATE_ERROR));
-                        pillText.setText(onDevice ? "Couldn’t open · Retry" : "Sender unavailable · Retry");
+                        pillText.setText(localOnly ? "Couldn’t open · Retry" : "Sender unavailable · Retry");
                         root.setEnabled(true);
                     });
                 } finally {
@@ -457,9 +507,9 @@ final class MediaCache {
             SpringEngine.Haptics.tick(v);
             cardLoad(root);
         });
-        if (bytes <= AUTO || files.containsKey(key)) {
+        if (onDevice || files.containsKey(key)) {
             root.post(() -> {
-                if (root.isAttachedToWindow()) load.run();
+                if (root.isAttachedToWindow() && root.isEnabled() && !explicit[0]) load.run();
             });
         }
         return root;
@@ -470,38 +520,26 @@ final class MediaCache {
         if (action instanceof Runnable) ((Runnable) action).run();
     }
 
-    private TextView lightboxAction(int id, int iconRes, String label, Runnable run) {
-        TextView btn = new TextView(host);
+    private ImageButton lightboxAction(int id, int iconRes, String label, Runnable run) {
+        ImageButton btn = new ImageButton(host);
         btn.setId(id);
-        btn.setText(label);
         btn.setContentDescription(label);
-        SyzweftDesign.applyText(btn, SyzweftDesign.SECONDARY, SyzweftDesign.SEMIBOLD,
-            SyzweftDesign.TEXT_PRIMARY, false);
-        btn.setGravity(Gravity.CENTER);
-        btn.setMinHeight(dp(SyzweftDesign.TOUCH_MIN));
-        btn.setPadding(dp(12), dp(8), dp(12), dp(8));
-        btn.setBackground(SyzweftDesign.pressable(host, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_SM, false));
-        if (iconRes != 0) {
-            android.graphics.drawable.Drawable d = SyzweftDesign.icon(host, iconRes, SyzweftDesign.TEXT_PRIMARY);
-            if (d != null) {
-                int sz = dp(16);
-                d.setBounds(0, 0, sz, sz);
-                btn.setCompoundDrawables(d, null, null, null);
-                btn.setCompoundDrawablePadding(dp(6));
-            }
-        }
+        btn.setTooltipText(label);
+        btn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        btn.setBackground(SyzweftDesign.pressable(host, SyzweftDesign.SCRIM_DARK, SyzweftDesign.RADIUS_FULL, false));
+        btn.setImageDrawable(SyzweftDesign.icon(host, iconRes, Color.WHITE));
         SpringEngine.attachPress(btn);
         btn.setOnClickListener(v -> {
             SpringEngine.Haptics.tick(v);
             run.run();
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
         lp.setMarginStart(dp(6));
         btn.setLayoutParams(lp);
         return btn;
     }
 
-    private void show(File file, String name, boolean video) {
+    private void show(File file, String name, LocalVideo.Source playback, String localRequest) {
         playing = file;
         Dialog dialog = viewer = new Dialog(host, android.R.style.Theme_Material_NoActionBar_Fullscreen);
         FrameLayout root = new FrameLayout(host);
@@ -514,36 +552,57 @@ final class MediaCache {
 
         FrameLayout stage = new FrameLayout(host);
         stage.setBackgroundColor(SyzweftDesign.BG_AMOLED);
-        root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams mediaBounds = new FrameLayout.LayoutParams(-1,-1);
+        if (playback != null) mediaBounds.setMargins(0,dp(60),0,dp(82));
+        root.addView(stage,mediaBounds);
 
         LinearLayout topWrap = new LinearLayout(host);
         topWrap.setOrientation(LinearLayout.VERTICAL);
-        topWrap.setBackgroundColor(SyzweftDesign.SCRIM_DARK);
+
+        LinearLayout header = new LinearLayout(host);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(6),dp(6),dp(12),dp(8));
+        header.setBackground(new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xe0000000,0x99000000,0}));
+        header.addView(lightboxAction(R.id.szw_lightbox_close,R.drawable.chat_close,"Close",dialog::dismiss));
+        LinearLayout caption = new LinearLayout(host);
+        caption.setOrientation(LinearLayout.VERTICAL);
+        caption.setPadding(dp(10),0,dp(8),0);
+        TextView title = new TextView(host);
+        SyzweftDesign.applyText(title,SyzweftDesign.BODY,SyzweftDesign.SEMIBOLD,Color.WHITE,false);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        title.setText(name);
+        caption.addView(title);
+        TextView details = new TextView(host);
+        SyzweftDesign.applyText(details,SyzweftDesign.CAPTION,SyzweftDesign.MEDIUM,0xffc7cad4,false);
+        String size = Formatter.formatFileSize(host,playback==null?file.length():playback.getSize());
+        details.setText((playback==null?"Photo":"Video")+"  ·  "+size);
+        caption.addView(details);
+        header.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+        header.addView(lightboxAction(View.NO_ID,R.drawable.chat_info,"File details",()->{
+            LinearLayout info = new LinearLayout(host);
+            TextView data = new TextView(host);
+            SyzweftDesign.applyText(data,SyzweftDesign.BODY,SyzweftDesign.MEDIUM,SyzweftDesign.TEXT_PRIMARY,false);
+            data.setText(name+"\n"+size);
+            data.setTextIsSelectable(true);
+            info.addView(data);
+            infoSheet = ChatChrome.bottomSheet(host,"File details",info);
+        }));
+        topWrap.addView(header);
+        root.addView(topWrap,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
 
         LinearLayout actions = new LinearLayout(host);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER_VERTICAL);
-        actions.setPadding(dp(10), dp(8), dp(10), dp(8));
-
-        TextView closeBtn = lightboxAction(R.id.szw_lightbox_close, R.drawable.chat_close, "Close", dialog::dismiss);
-        ((LinearLayout.LayoutParams) closeBtn.getLayoutParams()).setMarginStart(0);
-        actions.addView(closeBtn);
-
-        TextView titleTv = new TextView(host);
-        SyzweftDesign.applyText(titleTv, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD,
-            SyzweftDesign.TEXT_PRIMARY, false);
-        titleTv.setText(name);
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        titleTv.setPadding(dp(10), 0, dp(8), 0);
-        actions.addView(titleTv, new LinearLayout.LayoutParams(0, -2, 1));
-
-        TextView saveBtn = lightboxAction(R.id.szw_lightbox_save, R.drawable.chat_download, "Save", () -> save(file, name));
+        actions.setGravity(Gravity.CENTER);
+        actions.setPadding(dp(2),dp(6),dp(8),dp(6));
+        actions.setBackground(SyzweftDesign.surface(host,0xf21c1c21,32));
+        FrameLayout.LayoutParams dock = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        dock.bottomMargin=dp(16);
+        root.addView(actions,dock);
+        ImageButton saveBtn=lightboxAction(R.id.szw_lightbox_save,R.drawable.chat_download,"Save",()->save(file,name,localRequest));
+        saveBtn.setBackground(SyzweftDesign.surface(host,SyzweftDesign.ACCENT,24));
+        saveBtn.setColorFilter(SyzweftDesign.ACTION_INK);
         actions.addView(saveBtn);
-
-        topWrap.addView(actions, new LinearLayout.LayoutParams(-1, -2));
-        topWrap.addView(SyzweftDesign.hairline(host));
-        root.addView(topWrap, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         if (ValueAnimator.areAnimatorsEnabled()) {
             stage.setAlpha(0f);
@@ -553,26 +612,19 @@ final class MediaCache {
             stage.animate().alpha(1f).setDuration(180).start();
         }
 
-        if (video) {
-            VideoView player = new VideoView(host);
+        if (playback != null) {
+            LocalVideo player = new LocalVideo(host, playback);
+            actions.addView(lightboxAction(View.NO_ID,R.drawable.chat_clock,"Playback speed",player::changeSpeed),actions.indexOfChild(saveBtn));
             stage.addView(player, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-            MediaController controls = new MediaController(host);
-            player.setMediaController(controls);
-            controls.setAnchorView(stage);
-            player.setOnErrorListener((mp, what, extra) -> {
-                Toast.makeText(host, "Format unavailable. Save to Downloads to open with another player.", Toast.LENGTH_LONG).show();
-                return true;
-            });
-            player.setVideoURI(Uri.fromFile(file));
-            player.start();
             dialog.setOnDismissListener(d -> {
-                player.stopPlayback();
+                player.release();
                 playing = null;
                 viewer = null;
             });
         } else {
             ZoomableImageView zoomView = new ZoomableImageView(host, () -> {
                 boolean hidden = topWrap.getVisibility() == View.VISIBLE;
+                actions.setVisibility(hidden ? View.GONE : View.VISIBLE);
                 topWrap.animate().cancel();
                 if (hidden) {
                     topWrap.animate().alpha(0f).setDuration(140).withEndAction(() -> topWrap.setVisibility(View.GONE)).start();
@@ -584,7 +636,17 @@ final class MediaCache {
             });
             stage.addView(zoomView, new FrameLayout.LayoutParams(-1, -1));
 
-            TextView zoomBtn = lightboxAction(R.id.szw_lightbox_zoom, R.drawable.chat_search, "Zoom", zoomView::toggleZoom);
+            actions.addView(lightboxAction(View.NO_ID,R.drawable.chat_edit,"Edit and save copy",()->{
+                editor = PhotoEditor.open(host,android.net.Uri.fromFile(file),false,IO,null,bitmap->IO.execute(()->{
+                    try {
+                        String path = DeviceFiles.editedPhoto(host,bitmap);
+                        host.runOnUiThread(()->Toast.makeText(host,"Saved to "+path,Toast.LENGTH_SHORT).show());
+                    } catch(Exception e) {
+                        host.runOnUiThread(()->Toast.makeText(host,"Could not save copy",Toast.LENGTH_SHORT).show());
+                    } finally { bitmap.recycle(); }
+                }));
+            }),actions.indexOfChild(saveBtn));
+            ImageButton zoomBtn = lightboxAction(R.id.szw_lightbox_zoom, R.drawable.chat_zoom, "Zoom", zoomView::toggleZoom);
             actions.addView(zoomBtn, actions.indexOfChild(saveBtn));
 
             IO.execute(() -> {
@@ -617,35 +679,23 @@ final class MediaCache {
         if (win != null) win.setLayout(-1, -1);
     }
 
-    private void save(File file, String name) {
+    private void save(File file, String name, String localRequest) {
         IO.execute(() -> {
-            ContentResolver resolver = host.getContentResolver();
-            Uri uri = null;
             try {
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                values.put(MediaStore.Downloads.IS_PENDING, 1);
-                uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-                if (uri == null) throw new IOException();
-                try (OutputStream out = resolver.openOutputStream(uri)) {
-                    java.nio.file.Files.copy(file.toPath(), out);
-                }
-                values.clear();
-                values.put(MediaStore.Downloads.IS_PENDING, 0);
-                if (resolver.update(uri, values, null, null) == 0) throw new IOException();
+                String folder = file == null ? DeviceFiles.video(host, localRequest, name)
+                    : DeviceFiles.media(host, file, name);
                 host.runOnUiThread(() -> {
                     SpringEngine.Haptics.confirm(viewer == null ? null : viewer.getWindow().getDecorView());
-                    Toast.makeText(host, "Saved to Downloads", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(host, "Saved to " + folder, Toast.LENGTH_SHORT).show();
                 });
             } catch (Exception e) {
-                if (uri != null) resolver.delete(uri, null, null);
-                host.runOnUiThread(() -> Toast.makeText(host, "Couldn’t save to Downloads", Toast.LENGTH_SHORT).show());
+                host.runOnUiThread(() -> Toast.makeText(host, "Couldn’t save this file. Check free storage and try again.", Toast.LENGTH_LONG).show());
             }
         });
     }
 
     /** Pinch-to-zoom, double-tap, and clamped-pan Matrix ImageView. */
-    private static final class ZoomableImageView extends ImageView {
+    static final class ZoomableImageView extends ImageView {
         private final Matrix matrix = new Matrix();
         private final float[] vals = new float[9];
         private final ScaleGestureDetector scaleDetector;

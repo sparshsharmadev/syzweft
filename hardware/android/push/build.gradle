@@ -1,0 +1,29 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath "com.android.tools.build:gradle:9.2.1" }
+}
+apply plugin: 'com.android.application'
+
+def config = new groovy.json.JsonSlurper().parse(file("google-services.json"))
+def app = config.client.find { it.client_info.android_client_info.package_name == "dev.syzweft.preview" }
+android {
+    namespace = 'dev.syzweft.signingtest'
+    compileSdk = 36
+    buildFeatures { resValues = true }
+    defaultConfig {
+        applicationId = 'dev.syzweft.preview'
+        minSdk = 31
+        targetSdk = 36
+        versionCode = 39
+        versionName = '0.39-preview'
+        resValue "string", "google_app_id", app.client_info.mobilesdk_app_id
+        resValue "string", "google_api_key", app.api_key[0].current_key
+        resValue "string", "gcm_defaultSenderId", config.project_info.project_number
+        resValue "string", "project_id", config.project_info.project_id
+    }
+    buildTypes {
+        release { minifyEnabled = false }
+    }
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols.add('**/libsyzweft.so') } }
+}
+dependencies { implementation 'com.google.firebase:firebase-messaging:25.0.1' }

@@ -30,12 +30,12 @@
     "F20": "Direct File Tools, Outbox & Device Migration"
   },
   "tests": [
-    {"id":"T1-F01-01","tier":1,"feature":"F1","title":"Unlock screen uses #000000 AMOLED background and deep crimson CTA","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1"]},
+    {"id":"T1-F01-01","tier":1,"feature":"F1","title":"Unlock screen uses #000000 AMOLED background and pale blue CTA","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1"]},
     {"id":"T1-F01-02","tier":1,"feature":"F1","title":"Chat workspace uses #000000 AMOLED background with zero decorative card borders","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1"]},
     {"id":"T1-F01-03","tier":1,"feature":"F1","title":"Workspace contains zero CSS gradients, backdrop-filter glassmorphism, or decorative shadows","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1"]},
     {"id":"T1-F01-04","tier":1,"feature":"F1","title":"Zero emoji or raw-glyph UI chrome; all UI controls use monochrome SVG icons","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1"]},
     {"id":"T1-F01-05","tier":1,"feature":"F1","title":"Browser colorScheme=light still renders AMOLED dark with zero light-mode toggle","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1"]},
-    {"id":"T1-A01","tier":1,"feature":"F1","title":"Android AMOLED #000000 dominance, deep crimson accent, zero light leaks","platform":"android","runner":"android_device_e2e.py","requirements":["R1"]},
+    {"id":"T1-A01","tier":1,"feature":"F1","title":"Android AMOLED #000000 dominance, pale blue accent, zero light leaks","platform":"android","runner":"android_device_e2e.py","requirements":["R1"]},
 
     {"id":"T1-F02-01","tier":1,"feature":"F2","title":"First-run vault renders setup mode with confirm passphrase and strength meter","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3","R5"]},
     {"id":"T1-F02-02","tier":1,"feature":"F2","title":"Passphrase strength meter updates live from 0/12 to Ready at >=12 chars","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3","R5"]},
@@ -53,7 +53,7 @@
 
     {"id":"T1-F04-01","tier":1,"feature":"F4","title":"Persistent navigation rail switches Chats, Calls, Files, Settings, and Lock","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3"]},
     {"id":"T1-F04-02","tier":1,"feature":"F4","title":"Compact chat row renders borderless avatar, title, preview, and aligned timestamp","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3"]},
-    {"id":"T1-F04-03","tier":1,"feature":"F4","title":"Unread incoming message displays crimson unread badge and clears on open","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1","R3"]},
+    {"id":"T1-F04-03","tier":1,"feature":"F4","title":"Unread incoming message displays pale blue unread badge and clears on open","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1","R3"]},
     {"id":"T1-F04-04","tier":1,"feature":"F4","title":"Search (Ctrl+K) filters contacts and groups live","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3"]},
     {"id":"T1-F04-05","tier":1,"feature":"F4","title":"Self-chat (Message yourself) opens and persists local notes across lock/unlock","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3","R5"]},
     {"id":"T1-A04","tier":1,"feature":"F4","title":"Android 3-tab bottom bar navigation and chat list compact rows","platform":"android","runner":"android_device_e2e.py","requirements":["R3"]},
@@ -310,7 +310,7 @@
     {"id":"T2-F20-05","tier":2,"feature":"F20","title":"Busy lock flock on outbox job returns already in use; duplicate retry fails","platform":"cli","runner":"cli_transfer_tiers.py","requirements":["R5"]},
     {"id":"T2-A20","tier":2,"feature":"F20","title":"Android LinkApproval rejects invalid/missing request safely without crash","platform":"android","runner":"android_device_e2e.py","requirements":["R5"]},
 
-    {"id":"T3-01","tier":3,"feature":"F1","features":["F1","F13"],"title":"Navigate all Settings sub-views verifying AMOLED #000000, crimson accent, 0 dialog sprawl, 0 overflow","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1","R3"]},
+    {"id":"T3-01","tier":3,"feature":"F1","features":["F1","F13"],"title":"Navigate all Settings sub-views verifying AMOLED #000000, pale blue accent, 0 dialog sprawl, 0 overflow","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R1","R3"]},
     {"id":"T3-02","tier":3,"feature":"F2","features":["F2","F14"],"title":"Configure Direct only + custom relay on Unlock setup; verify chat-network.json and progressive disclosure","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R4","R5"]},
     {"id":"T3-03","tier":3,"feature":"F3","features":["F3","F4"],"title":"Pair via invite from empty onboarding and transition to populated chat list","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R3","R5"]},
     {"id":"T3-04","tier":3,"feature":"F4","features":["F4","F5"],"title":"Receive messages from peer B while viewing chat A -> unread badge increments -> switch clears unread and groups tightly","platform":"desktop","runner":"desktop_tiers.cjs","requirements":["R2","R3"]},

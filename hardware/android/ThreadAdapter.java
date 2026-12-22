@@ -65,8 +65,6 @@ final class ThreadAdapter extends BaseAdapter {
         void onConfirmDeleteLocal(JSONObject message);
         void onSwipeReply(JSONObject message, String messageLabel);
         void onReact(JSONObject message, String emoji);
-        void onResendQueued(JSONObject message);
-        void onCancelQueued(JSONObject message);
         void onSaveAttachment(String peer, String author, String msgId, String fileName);
         void onToggleSelect(String stableKey, JSONObject message, String messageLabel);
         boolean isMultiSelectActive();
@@ -117,8 +115,8 @@ final class ThreadAdapter extends BaseAdapter {
     private boolean isGroup;
     private boolean active = true;
     private boolean shareReceipts = true;
-    private String jumpTarget = "";
-    private Map<String, JSONObject> quotes = new LinkedHashMap<>();
+    private String highlightedRef = "";
+    private JSONObject quotes = new JSONObject();
     private Set<String> savedAttachments = new HashSet<>();
 
     ThreadAdapter(Activity context, Host host, MediaCache mediaCache, InlineAudioPlayer audioPlayer) {
@@ -130,6 +128,7 @@ final class ThreadAdapter extends BaseAdapter {
 
     void clear() {
         items.clear();
+        quotes = new JSONObject();
         notifyDataSetChanged();
     }
 
@@ -140,8 +139,8 @@ final class ThreadAdapter extends BaseAdapter {
             boolean isGroup,
             boolean active,
             boolean shareReceipts,
-            String jumpTarget,
-            Map<String, JSONObject> quotes,
+            String highlightedRef,
+            JSONObject quotes,
             Set<String> savedAttachments,
             List<JSONObject> rawRows,
             boolean showLatest,
@@ -154,8 +153,8 @@ final class ThreadAdapter extends BaseAdapter {
         this.isGroup = isGroup;
         this.active = active;
         this.shareReceipts = shareReceipts;
-        this.jumpTarget = jumpTarget == null ? "" : jumpTarget;
-        this.quotes = quotes != null ? quotes : new LinkedHashMap<>();
+        this.highlightedRef = highlightedRef == null ? "" : highlightedRef;
+        this.quotes = quotes != null ? quotes : new JSONObject();
         this.savedAttachments = savedAttachments != null ? savedAttachments : new HashSet<>();
 
         List<ThreadItem> next = new ArrayList<>(rawRows.size() + 8);
@@ -215,17 +214,17 @@ final class ThreadAdapter extends BaseAdapter {
             int type = outgoing ? TYPE_BUBBLE_OUT : TYPE_BUBBLE_IN;
 
             JSONObject replyTo = row.optJSONObject("reply_to");
-            JSONObject quote = replyTo == null ? null : this.quotes.get(referenceKey(replyTo));
+            JSONObject quote = replyTo == null ? null : this.quotes.optJSONObject(referenceKey(replyTo));
             String attachKey = this.peer + ":" + row.optString("author") + ":" + row.optString("id");
             boolean saved = this.savedAttachments.contains(attachKey);
             boolean selected = host.isSelected(mKey);
             String msgRefKey = author + ":" + row.optString("id");
-            boolean highlighted = !this.jumpTarget.isEmpty() && this.jumpTarget.equals(msgRefKey);
+            boolean highlighted = !this.highlightedRef.isEmpty() && this.highlightedRef.equals(msgRefKey);
 
             String sig = this.peer + "|" + row.toString() + "|" + continued + "|" + runEnd
                 + "|" + this.active + "|" + this.shareReceipts + "|" + saved
                 + "|" + selected + "|" + highlighted
-                + "|" + (quote == null ? "" : quote.optString("text"));
+                + "|" + quote;
 
             next.add(new ThreadItem(type, mId, mKey, row,
                 null, false, 0, null, continued, runEnd, sig));
@@ -238,7 +237,10 @@ final class ThreadAdapter extends BaseAdapter {
 
     int findPositionByRef(String refKey) {
         if (refKey == null || refKey.isEmpty()) return -1;
-        String target = "msg:" + refKey;
+        return findPositionByKey("msg:" + refKey);
+    }
+
+    int findPositionByKey(String target) {
         for (int i = 0; i < items.size(); i++) {
             if (target.equals(items.get(i).stableKey)) return i;
         }
@@ -459,7 +461,7 @@ final class ThreadAdapter extends BaseAdapter {
 
         h.senderLabel = new TextView(context);
         SyzweftDesign.applyText(h.senderLabel, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
-            SyzweftDesign.CRIMSON_BRIGHT, false);
+            SyzweftDesign.ACCENT_BRIGHT, false);
         h.senderLabel.setPadding(0, 0, 0, dp(3));
         h.bubbleBox.addView(h.senderLabel);
 
@@ -470,15 +472,15 @@ final class ThreadAdapter extends BaseAdapter {
         h.quoteBox.setPadding(dp(8), dp(6), dp(10), dp(6));
         ImageView quoteIcon = new ImageView(context);
         quoteIcon.setImageDrawable(SyzweftDesign.icon(context, R.drawable.chat_reply,
-            outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.CRIMSON_BRIGHT));
+            outgoing ? SyzweftDesign.ON_BUBBLE_MUTED : SyzweftDesign.ACCENT_BRIGHT));
         LinearLayout.LayoutParams qiLp = new LinearLayout.LayoutParams(dp(14), dp(14));
         qiLp.setMarginEnd(dp(6));
         h.quoteBox.addView(quoteIcon, qiLp);
         h.quoteText = new TextView(context);
         h.quoteText.setMaxLines(2);
         h.quoteText.setEllipsize(TextUtils.TruncateAt.END);
-        h.quoteBox.addView(h.quoteText, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams qbLp = new LinearLayout.LayoutParams(-1, -2);
+        h.quoteBox.addView(h.quoteText, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams qbLp = new LinearLayout.LayoutParams(-2, -2);
         qbLp.bottomMargin = dp(5);
         h.bubbleBox.addView(h.quoteBox, qbLp);
 
@@ -522,20 +524,6 @@ final class ThreadAdapter extends BaseAdapter {
         mrLp.topMargin = dp(3);
         h.bubbleBox.addView(h.metaRow, mrLp);
 
-        h.pendingOps = new LinearLayout(context);
-        h.pendingOps.setOrientation(LinearLayout.HORIZONTAL);
-        h.pendingOps.setGravity(Gravity.END);
-        LinearLayout.LayoutParams poLp = new LinearLayout.LayoutParams(-2, -2);
-        poLp.gravity = Gravity.END;
-        poLp.topMargin = dp(6);
-        h.resendBtn = buildMiniAction("Resend", false);
-        h.cancelBtn = buildMiniAction("Cancel", true);
-        LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(-2, -2);
-        cbLp.setMarginStart(dp(6));
-        h.pendingOps.addView(h.resendBtn);
-        h.pendingOps.addView(h.cancelBtn, cbLp);
-        h.bubbleBox.addView(h.pendingOps, poLp);
-
         h.reactionsRow = new LinearLayout(context);
         h.reactionsRow.setId(R.id.szw_msg_reactions);
         h.reactionsRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -559,11 +547,11 @@ final class ThreadAdapter extends BaseAdapter {
 
         FrameLayout badge = new FrameLayout(context);
         badge.setBackground(SyzweftDesign.surface(context,
-            outgoing ? SyzweftDesign.alpha(SyzweftDesign.ON_CRIMSON, 36) : SyzweftDesign.SURFACE_ELEVATED,
+            outgoing ? SyzweftDesign.alpha(SyzweftDesign.ON_BUBBLE, 36) : SyzweftDesign.SURFACE_ELEVATED,
             SyzweftDesign.RADIUS_SM));
         h.docIcon = new ImageView(context);
         h.docIcon.setImageDrawable(SyzweftDesign.icon(context, R.drawable.chat_files,
-            outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_PRIMARY));
+            outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.TEXT_PRIMARY));
         badge.addView(h.docIcon, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         row.addView(badge, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
@@ -581,43 +569,28 @@ final class ThreadAdapter extends BaseAdapter {
 
         h.docSaveBtn = new TextView(context);
         h.docSaveBtn.setGravity(Gravity.CENTER);
-        h.docSaveBtn.setMinHeight(dp(34));
-        h.docSaveBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+        h.docSaveBtn.setMinHeight(dp(48));
+        h.docSaveBtn.setPadding(dp(8), dp(6), dp(8), dp(6));
         SpringEngine.attachPress(h.docSaveBtn);
         row.addView(h.docSaveBtn);
         return row;
     }
 
-    private TextView buildMiniAction(String label, boolean danger) {
-        TextView btn = new TextView(context);
-        btn.setText(label);
-        btn.setGravity(Gravity.CENTER);
-        btn.setMinHeight(dp(32));
-        btn.setPadding(dp(12), dp(4), dp(12), dp(4));
-        SyzweftDesign.applyText(btn, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
-            danger ? SyzweftDesign.STATE_ERROR : SyzweftDesign.TEXT_PRIMARY, false);
-        btn.setBackground(SyzweftDesign.pressable(context,
-            danger ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED,
-            SyzweftDesign.RADIUS_XS, false));
-        SpringEngine.attachPress(btn);
-        return btn;
-    }
-
     private void bindHolderContent(BubbleHolder h, ThreadItem item) {
         JSONObject message = item.data;
         boolean outgoing = h.outgoing;
-        int topGap = dp(item.continued ? 2 : SyzweftDesign.SP_3);
+        int topGap = dp(item.continued ? 4 : SyzweftDesign.SP_3);
         h.root.setPadding(0, topGap, 0, 0);
 
         boolean selected = host.isSelected(item.stableKey);
-        h.root.setBackgroundColor(selected ? SyzweftDesign.CRIMSON_WASH : Color.TRANSPARENT);
         h.root.setActivated(selected);
 
         String msgRef = messageAuthor(message) + ":" + message.optString("id");
-        boolean highlighted = !jumpTarget.isEmpty() && jumpTarget.equals(msgRef);
+        boolean highlighted = !highlightedRef.isEmpty() && highlightedRef.equals(msgRef);
 
-        if (highlighted || selected) {
-            h.bubbleBox.setBackground(SyzweftDesign.surface(context, SyzweftDesign.CRIMSON_WASH, SyzweftDesign.RADIUS_BUBBLE));
+        h.root.setBackgroundColor(highlighted || selected ? SyzweftDesign.ACCENT_WASH : Color.TRANSPARENT);
+        if (selected) {
+            h.bubbleBox.setBackground(SyzweftDesign.surface(context, SyzweftDesign.ACCENT_WASH, SyzweftDesign.RADIUS_BUBBLE));
         } else {
             h.bubbleBox.setBackground(SyzweftDesign.bubbleShape(context, outgoing, item.continued, item.runEnd));
         }
@@ -638,18 +611,20 @@ final class ThreadAdapter extends BaseAdapter {
         // Quote
         JSONObject original = deleted ? null : message.optJSONObject("reply_to");
         if (original != null) {
-            JSONObject quote = quotes.get(referenceKey(original));
+            JSONObject quote = quotes.optJSONObject(referenceKey(original));
             h.quoteBox.setVisibility(View.VISIBLE);
             h.quoteBox.setBackground(SyzweftDesign.surface(context,
                 outgoing ? SyzweftDesign.alpha(SyzweftDesign.BG_AMOLED, 68) : SyzweftDesign.SURFACE_ELEVATED,
                 SyzweftDesign.RADIUS_XS + 2));
             SyzweftDesign.applyText(h.quoteText, SyzweftDesign.SECONDARY, SyzweftDesign.REGULAR,
-                outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.TEXT_SECONDARY, false);
+                SyzweftDesign.TEXT_PRIMARY, false);
             h.quoteText.setText(quote == null ? "Original message unavailable" : quote.optString("text"));
+            h.quoteBox.setContentDescription(quote == null ? null : "Jump to original message, " + quote.optString("text"));
             h.quoteBox.setOnClickListener(quote == null ? null : v -> {
                 SpringEngine.Haptics.tick(v);
                 host.onJumpToQuote(quote);
             });
+            h.quoteBox.setClickable(quote != null);
         } else {
             h.quoteBox.setVisibility(View.GONE);
             h.quoteBox.setOnClickListener(null);
@@ -686,19 +661,22 @@ final class ThreadAdapter extends BaseAdapter {
 
         String deliveryDesc = "";
         int statusDrawable = 0;
-        int statusTint = outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.TEXT_SECONDARY;
+        int statusTint = outgoing ? SyzweftDesign.ON_BUBBLE_MUTED : SyzweftDesign.TEXT_SECONDARY;
         if (!deleted) {
             if (isSelf) {
                 statusDrawable = R.drawable.chat_check;
                 deliveryDesc = "Saved on this device";
             } else if (readCount > 0) {
                 statusDrawable = R.drawable.chat_checks;
-                statusTint = outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.CRIMSON_BRIGHT;
+                statusTint = outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.ACCENT_BRIGHT;
                 deliveryDesc = isGroup ? "Read by " + readCount + " of " + recipientCount : "Read";
             } else if (outgoing) {
                 if (pending) {
-                    statusDrawable = R.drawable.chat_clock;
-                    deliveryDesc = "Queued locally";
+                    String relay = message.optString("relay_status");
+                    statusDrawable = "queued".equals(relay) ? R.drawable.chat_check : R.drawable.chat_clock;
+                    if (!relay.isEmpty() && !"queued".equals(relay)) statusTint = SyzweftDesign.STATE_ERROR;
+                    deliveryDesc = "queued".equals(relay) ? "Encrypted and queued on server"
+                        : relay.isEmpty() ? "Queued locally" : "Not delivered";
                 } else {
                     statusDrawable = R.drawable.chat_checks;
                     deliveryDesc = isGroup ? "Delivered to " + deliveredCount + " of " + recipientCount
@@ -709,10 +687,14 @@ final class ThreadAdapter extends BaseAdapter {
 
         h.editedView.setVisibility(edited ? View.VISIBLE : View.GONE);
         int metaInk = isMedia ? Color.WHITE
-            : outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.TEXT_SECONDARY;
+            : outgoing ? SyzweftDesign.ON_BUBBLE_MUTED : SyzweftDesign.TEXT_SECONDARY;
         SyzweftDesign.applyText(h.editedView, SyzweftDesign.MICRO, SyzweftDesign.MEDIUM, metaInk, false);
         SyzweftDesign.applyText(h.timeView, SyzweftDesign.MICRO, SyzweftDesign.MEDIUM, metaInk, true);
-        h.timeView.setText(stamp);
+        String status = "";
+        if (!deleted && !pending && outgoing && isGroup && deliveredCount < recipientCount) {
+            status = " · " + deliveredCount + "/" + recipientCount;
+        }
+        h.timeView.setText(stamp + status);
         if (statusDrawable != 0) {
             h.statusIcon.setVisibility(View.VISIBLE);
             h.statusIcon.setImageDrawable(SyzweftDesign.icon(context, statusDrawable,
@@ -723,8 +705,13 @@ final class ThreadAdapter extends BaseAdapter {
         h.metaRow.setContentDescription(deliveryDesc.isEmpty() ? stamp : stamp + ", " + deliveryDesc);
 
         boolean hasReactions = countActiveReactions(marks) > 0;
-        boolean compactInline = !deleted && file == null && !edited && !hasReactions
-            && messageLabel.length() <= 22 && messageLabel.indexOf('\n') < 0;
+        // Reserve the actual width of the time and receipt, including large system fonts.
+        h.metaRow.setPadding(0, 0, 0, 0);
+        h.metaRow.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        h.textView.setTextSize(SyzweftDesign.MESSAGE);
+        int available = Math.min(dp(310), context.getResources().getDisplayMetrics().widthPixels - dp(108));
+        boolean compactInline = !deleted && file == null && !edited && !hasReactions && status.isEmpty()
+            && messageLabel.length() <= 32 && h.textView.getPaint().measureText(messageLabel) + h.metaRow.getMeasuredWidth() < available && messageLabel.indexOf('\n') < 0;
 
         if (isMedia) {
             h.bubbleBox.setPadding(dp(4), dp(4), dp(4), dp(4));
@@ -759,18 +746,27 @@ final class ThreadAdapter extends BaseAdapter {
                 LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(-2, -2);
                 mrLp.gravity = Gravity.END;
                 mrLp.topMargin = dp(2);
-                h.bubbleBox.addView(h.metaRow, h.bubbleBox.indexOfChild(h.pendingOps), mrLp);
+                h.bubbleBox.addView(h.metaRow, mrLp);
             } else if (isDoc) {
                 h.docSlot.setVisibility(View.VISIBLE);
                 SyzweftDesign.applyText(h.docName, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM,
-                    outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_PRIMARY, false);
+                    outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.TEXT_PRIMARY, false);
                 h.docName.setText(messageLabel);
+                boolean readable = DocumentReader.supports(file);
+                String target = peer;
+                h.docSlot.setOnClickListener(readable ? v -> {
+                    SpringEngine.Haptics.tick(v);
+                    mediaCache.openDocument(target,message);
+                } : null);
+                h.docSlot.setClickable(readable);
+                h.docSlot.setOnLongClickListener(readable ? v -> h.bubbleBox.performLongClick() : null);
+                h.docSlot.setLongClickable(readable);
                 SyzweftDesign.applyText(h.docSize, SyzweftDesign.CAPTION, SyzweftDesign.REGULAR,
-                    outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.TEXT_SECONDARY, true);
-                h.docSize.setText(Formatter.formatFileSize(context, file.optLong("length")));
+                    outgoing ? SyzweftDesign.ON_BUBBLE_MUTED : SyzweftDesign.TEXT_SECONDARY, true);
+                h.docSize.setText((readable ? "Open · " : "") + Formatter.formatFileSize(context, file.optLong("length")));
 
-                if (!outgoing) {
-                    String author = message.optString("author");
+                if (!outgoing || peer.length() != 32) {
+                    String author = outgoing ? "sent" : message.optString("author");
                     String msgId = message.optString("id");
                     String key = peer + ":" + author + ":" + msgId;
                     boolean saved = savedAttachments.contains(key);
@@ -778,13 +774,13 @@ final class ThreadAdapter extends BaseAdapter {
                     h.docSaveBtn.setText(saved ? "Saved" : "Save");
                     h.docSaveBtn.setContentDescription((saved ? "Saved " : "Save ") + messageLabel);
                     SyzweftDesign.applyText(h.docSaveBtn, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
-                        saved ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.ON_CRIMSON, false);
+                        saved ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.ACTION_INK, false);
                     h.docSaveBtn.setBackground(SyzweftDesign.pressable(context,
-                        saved ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.CRIMSON,
+                        saved ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.ACCENT,
                         SyzweftDesign.RADIUS_SM, !saved));
                     Drawable icon = SyzweftDesign.icon(context,
                         saved ? R.drawable.chat_check : R.drawable.chat_download,
-                        saved ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.ON_CRIMSON);
+                        saved ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.ACTION_INK);
                     if (icon != null) {
                         int sz = dp(14);
                         icon.setBounds(0, 0, sz, sz);
@@ -802,17 +798,17 @@ final class ThreadAdapter extends BaseAdapter {
                 LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(-2, -2);
                 mrLp.gravity = Gravity.END;
                 mrLp.topMargin = dp(4);
-                h.bubbleBox.addView(h.metaRow, h.bubbleBox.indexOfChild(h.pendingOps), mrLp);
+                h.bubbleBox.addView(h.metaRow, mrLp);
             } else {
                 h.textView.setVisibility(View.VISIBLE);
                 if (deleted) {
                     SyzweftDesign.applyText(h.textView, SyzweftDesign.SECONDARY, SyzweftDesign.REGULAR,
-                        outgoing ? SyzweftDesign.ON_CRIMSON_MUTED : SyzweftDesign.TEXT_TERTIARY, false);
+                        outgoing ? SyzweftDesign.ON_BUBBLE_MUTED : SyzweftDesign.TEXT_TERTIARY, false);
                     h.textView.setTypeface(Typeface.DEFAULT, Typeface.ITALIC);
                     h.textView.setText("Message deleted");
                 } else {
-                    SyzweftDesign.applyText(h.textView, SyzweftDesign.BODY, SyzweftDesign.REGULAR,
-                        outgoing ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_PRIMARY, false);
+                    SyzweftDesign.applyText(h.textView, SyzweftDesign.MESSAGE, SyzweftDesign.REGULAR,
+                        outgoing ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.TEXT_PRIMARY, false);
                     h.textView.setText(messageLabel);
                 }
                 h.textView.setTextIsSelectable(!deleted && !host.isMultiSelectActive());
@@ -821,31 +817,23 @@ final class ThreadAdapter extends BaseAdapter {
                     h.inlineRow.addView(h.textView, new LinearLayout.LayoutParams(-2, -2));
                     h.inlineRow.addView(h.metaRow, new LinearLayout.LayoutParams(-2, -2));
                 } else {
-                    int idx = h.bubbleBox.indexOfChild(h.pendingOps);
-                    h.bubbleBox.addView(h.textView, idx);
+                    h.bubbleBox.addView(h.textView, new LinearLayout.LayoutParams(-2, -2));
                     LinearLayout.LayoutParams mrLp = new LinearLayout.LayoutParams(-2, -2);
                     mrLp.gravity = Gravity.END;
                     mrLp.topMargin = dp(3);
-                    h.bubbleBox.addView(h.metaRow, h.bubbleBox.indexOfChild(h.pendingOps), mrLp);
+                    h.bubbleBox.addView(h.metaRow, mrLp);
                 }
             }
         }
 
-        // Pending queued ops
+        // A queued message is retrying normally. Keep manual controls in its action sheet.
+        h.metaRow.setOnClickListener(null);
+        h.metaRow.setClickable(false);
         if (pending && active && !deleted) {
-            h.pendingOps.setVisibility(View.VISIBLE);
-            h.resendBtn.setOnClickListener(v -> {
-                SpringEngine.Haptics.tick(v);
-                host.onResendQueued(message);
+            h.metaRow.setOnClickListener(v -> {
+                if (host.isMultiSelectActive()) h.bubbleBox.performClick();
+                else host.onOpenMessageSheet(message, messageLabel);
             });
-            h.cancelBtn.setOnClickListener(v -> {
-                SpringEngine.Haptics.click(v);
-                host.onCancelQueued(message);
-            });
-        } else {
-            h.pendingOps.setVisibility(View.GONE);
-            h.resendBtn.setOnClickListener(null);
-            h.cancelBtn.setOnClickListener(null);
         }
 
         // Anchored Reactions
@@ -885,14 +873,14 @@ final class ThreadAdapter extends BaseAdapter {
             boolean activeMine = emoji.equals(mine);
             TextView chip = new TextView(context);
             SyzweftDesign.applyText(chip, SyzweftDesign.CAPTION, SyzweftDesign.MEDIUM,
-                activeMine ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_PRIMARY, true);
+                activeMine ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.TEXT_PRIMARY, true);
             chip.setText(count > 1 ? emoji + " " + count : emoji);
             chip.setContentDescription("React " + emoji + " (" + count + ")");
             chip.setPadding(dp(8), dp(4), dp(8), dp(4));
             chip.setMinHeight(dp(28));
             chip.setGravity(Gravity.CENTER);
             chip.setBackground(SyzweftDesign.pressable(context,
-                activeMine ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED,
+                activeMine ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.SURFACE_ELEVATED,
                 SyzweftDesign.RADIUS_AVATAR, false));
             SpringEngine.attachPress(chip);
             chip.setEnabled(active);
@@ -933,6 +921,7 @@ final class ThreadAdapter extends BaseAdapter {
             }
             return true;
         };
+        SpringEngine.attachPress(h.bubbleBox,.98f);
         h.bubbleBox.setOnLongClickListener(longPress);
 
         h.textView.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
@@ -1175,9 +1164,6 @@ final class ThreadAdapter extends BaseAdapter {
         TextView editedView;
         TextView timeView;
         ImageView statusIcon;
-        LinearLayout pendingOps;
-        TextView resendBtn;
-        TextView cancelBtn;
         LinearLayout reactionsRow;
 
         String boundHash = "";

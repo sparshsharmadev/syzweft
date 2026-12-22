@@ -64,6 +64,26 @@ final class ProfileGroupScreens {
         FrameLayout avatarHost = new FrameLayout(activity);
         hero.addView(avatarHost, new LinearLayout.LayoutParams(dp(activity, 88), dp(activity, 88)));
 
+        TextView display = new TextView(activity);
+        SyzweftDesign.applyText(display, SyzweftDesign.HEADING, SyzweftDesign.BOLD, SyzweftDesign.TEXT_PRIMARY, false);
+        display.setGravity(Gravity.CENTER);
+        display.setPadding(0, dp(activity, 12), 0, 0);
+        hero.addView(display);
+        TextView handlePreview = new TextView(activity);
+        SyzweftDesign.applyText(handlePreview, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM, SyzweftDesign.ACCENT_BRIGHT, false);
+        handlePreview.setGravity(Gravity.CENTER);
+        handlePreview.setMinHeight(dp(activity, 44));
+        handlePreview.setContentDescription("Copy handle");
+        handlePreview.setOnClickListener(v -> {
+            ClipboardManager cm = activity.getSystemService(ClipboardManager.class);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("Handle", handlePreview.getText()));
+                SpringEngine.Haptics.confirm(v);
+                host.onFeedback("Handle copied");
+            }
+        });
+        hero.addView(handlePreview);
+
         LinearLayout btnRow = new LinearLayout(activity);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -77,15 +97,17 @@ final class ProfileGroupScreens {
         hero.addView(btnRow);
         body.addView(hero);
 
-        String initName = myProfile == null ? "" : myProfile.optString("name");
+        display.setText(myProfile == null ? "" : myProfile.optString("name"));
         Runnable renderHero = () -> {
             avatarHost.removeAllViews();
-            String disp = initName.trim().isEmpty() ? "Me" : initName.trim();
+            String disp = display.getText().toString().trim();
+            if (disp.isEmpty()) disp = "Me";
             avatarHost.addView(SyzweftDesign.avatar(activity, disp, deviceId, draftAvatar[0],
                 88, SyzweftDesign.RADIUS_LG, true));
             removeBtn.setVisibility(draftAvatar[0] == null || draftAvatar[0].isEmpty() ? View.GONE : View.VISIBLE);
         };
-        renderHero.run();
+        avatarHost.setOnClickListener(v -> pickBtn.performClick());
+        avatarHost.setContentDescription("Choose profile photo");
         pickBtn.setOnClickListener(v -> {
             SpringEngine.Haptics.tick(v);
             host.onPickAvatarImage(uri -> {
@@ -105,14 +127,58 @@ final class ProfileGroupScreens {
         EditText nameInput = addLabeledField(activity, formGroup, "Display name", "Your name",
             myProfile == null ? "" : myProfile.optString("name"),
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, false);
-        EditText handleInput = addLabeledField(activity, formGroup, "Handle", "@username",
+        EditText handleInput = addLabeledField(activity, formGroup, "Username", "@username",
             myProfile == null ? "" : myProfile.optString("handle"),
             InputType.TYPE_CLASS_TEXT, false);
+        boolean hosted = myProfile != null && !myProfile.optString("account_name").isEmpty();
+        boolean secondary = myProfile != null && myProfile.optBoolean("secondary");
+        if (hosted || secondary) {
+            handleInput.setKeyListener(null);
+            handleInput.setTextIsSelectable(true);
+        }
+        if (hosted && !secondary) {
+            TextView sync = new TextView(activity);
+            sync.setTextColor(SyzweftDesign.TEXT_SECONDARY);
+            sync.setText(myProfile.optBoolean("profile_pending")
+                ? "Encrypted profile upload pending. Check again before clearing data."
+                : myProfile.optBoolean("discoverable")
+                    ? "People can find you by your exact username."
+                    : "Username search is off. Change it in Privacy.");
+            formGroup.addView(sync);
+        }
         EditText bioInput = addLabeledField(activity, formGroup, "About / Bio", "Write a short bio",
             myProfile == null ? "" : myProfile.optString("bio"),
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, true);
+        TextView count = new TextView(activity);
+        SyzweftDesign.applyText(count, SyzweftDesign.CAPTION, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_SECONDARY, true);
+        count.setPadding(0, dp(activity, 8), 0, 0);
+        formGroup.addView(count);
         body.addView(formGroup);
-
+        Runnable update = () -> {
+            String name = nameInput.getText().toString().trim();
+            String handle = handleInput.getText().toString().trim().replaceFirst("^@+", "");
+            String bio = bioInput.getText().toString();
+            display.setText(name.isEmpty() ? "Me" : name);
+            handlePreview.setText("@" + handle);
+            handlePreview.setVisibility(handle.isEmpty() ? View.GONE : View.VISIBLE);
+            handlePreview.setContentDescription("Copy handle @" + handle);
+            int length = bio.codePointCount(0, bio.length());
+            count.setText(length + " / 160 · Visible to contacts");
+            count.setTextColor(length > 160 ? SyzweftDesign.STATE_ERROR : SyzweftDesign.TEXT_SECONDARY);
+        };
+        update.run();
+        renderHero.run();
+        android.text.TextWatcher preview = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence text, int start, int before, int after) {}
+            public void onTextChanged(CharSequence text, int start, int before, int after) {}
+            public void afterTextChanged(android.text.Editable text) {
+                update.run();
+                if (text == nameInput.getText() && draftAvatar[0].isEmpty()) renderHero.run();
+            }
+        };
+        nameInput.addTextChangedListener(preview);
+        bioInput.addTextChangedListener(preview);
+        handleInput.addTextChangedListener(preview);
         Button save = primaryButton(activity, "Save profile");
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
         sLp.topMargin = dp(activity, 16);
@@ -134,7 +200,7 @@ final class ProfileGroupScreens {
                     activity.runOnUiThread(() -> {
                         if (activity.isDestroyed()) return;
                         dialog.dismiss();
-                        host.onFeedback("Profile saved & syncing to peers.");
+                        host.onFeedback(hosted ? "Profile saved locally. Syncing…" : "Profile saved.");
                         host.onRefresh();
                     });
                 } catch (Exception err) {
@@ -187,7 +253,7 @@ final class ProfileGroupScreens {
             String activePeer, Host host) {
         if (id == null || id.isEmpty()) return;
         String display = summary != null ? summary.optString("label")
-            : (id.length() > 12 ? "Contact " + id.substring(0, 8) : id);
+            : (id.length() > 12 ? "New contact" : id);
         String remoteName = summary == null ? "" : summary.optString("remote_name").trim();
         String handle = summary == null ? "" : summary.optString("handle").trim();
         String bio = summary == null ? "" : summary.optString("bio").trim();
@@ -223,7 +289,7 @@ final class ProfileGroupScreens {
         }
         if (!handle.isEmpty()) {
             TextView hTv = new TextView(activity);
-            SyzweftDesign.applyText(hTv, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM, SyzweftDesign.CRIMSON_BRIGHT, false);
+            SyzweftDesign.applyText(hTv, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM, SyzweftDesign.ACCENT_BRIGHT, false);
             hTv.setText(handle);
             hTv.setPadding(0, dp(activity, 4), 0, 0);
             hero.addView(hTv);
@@ -239,28 +305,25 @@ final class ProfileGroupScreens {
 
         LinearLayout quickRow = new LinearLayout(activity);
         quickRow.setOrientation(LinearLayout.HORIZONTAL);
-        quickRow.setPadding(0, dp(activity, 16), 0, 0);
+        quickRow.setPadding(0, dp(activity, 4), 0, 0);
         if (!blocked) {
-            quickRow.addView(quickTile(activity, R.drawable.chat_phone, "Voice", () -> {
+            quickRow.addView(ChatChrome.quickAction(activity, R.drawable.chat_phone, "Voice", () -> {
                 dialog.dismiss();
                 host.onOpenConversation(id);
                 host.onStartCall(id, false);
             }), new LinearLayout.LayoutParams(0, -2, 1));
-            quickRow.addView(new View(activity), new LinearLayout.LayoutParams(dp(activity, 8), 1));
-            quickRow.addView(quickTile(activity, R.drawable.chat_video, "Video", () -> {
+            quickRow.addView(ChatChrome.quickAction(activity, R.drawable.chat_video, "Video", () -> {
                 dialog.dismiss();
                 host.onOpenConversation(id);
                 host.onStartCall(id, true);
             }), new LinearLayout.LayoutParams(0, -2, 1));
-            quickRow.addView(new View(activity), new LinearLayout.LayoutParams(dp(activity, 8), 1));
         }
-        quickRow.addView(quickTile(activity, R.drawable.chat_search, "Search", () -> {
+        quickRow.addView(ChatChrome.quickAction(activity, R.drawable.chat_search, "Search", () -> {
             dialog.dismiss();
             host.onOpenConversation(id);
             host.onFindInChat(id);
         }), new LinearLayout.LayoutParams(0, -2, 1));
-        quickRow.addView(new View(activity), new LinearLayout.LayoutParams(dp(activity, 8), 1));
-        quickRow.addView(quickTile(activity, muted ? R.drawable.chat_bell : R.drawable.chat_mute,
+        quickRow.addView(ChatChrome.quickAction(activity, muted ? R.drawable.chat_bell : R.drawable.chat_mute,
             muted ? "Unmute" : "Mute", () -> runAction(() -> {
                 NativeTransfer.chatAction(new JSONObject().put("action", "set_muted")
                     .put("target", id).put("muted", !muted).toString());
@@ -269,8 +332,8 @@ final class ProfileGroupScreens {
                 host.onRefresh();
                 host.onOpenContactProfile(id);
             }, host::onFeedback, activity)), new LinearLayout.LayoutParams(0, -2, 1));
-        hero.addView(quickRow, new LinearLayout.LayoutParams(-1, -2));
         body.addView(hero);
+        body.addView(quickRow, new LinearLayout.LayoutParams(-1, -2));
 
         addHeading(activity, body, "Contact Details");
         LinearLayout infoGroup = flatGroup(activity);
@@ -304,7 +367,7 @@ final class ProfileGroupScreens {
 
         addHeading(activity, body, "Safety & Actions");
         LinearLayout safetyGroup = flatGroup(activity);
-        addActionRow(activity, safetyGroup, R.drawable.chat_delete, "Clear chat history", "Remove messages on this device", true, () ->
+        addActionRow(activity, safetyGroup, R.drawable.chat_chats, "Clear chat history", "Remove messages on this device", true, () ->
             host.onConfirmSheet("Clear chat history?", "Delete all local messages with " + display + "?",
                 "Clear", true, () -> runAction(() -> NativeTransfer.chatAction(
                     new JSONObject().put("action", "clear_chat").put("target", id).toString()),
@@ -352,7 +415,7 @@ final class ProfileGroupScreens {
         body.addView(hint);
 
         LinearLayout group = flatGroup(activity);
-        Map<Switch, String> choices = new LinkedHashMap<>();
+        Map<android.widget.CheckBox, String> choices = new LinkedHashMap<>();
         int rowCount = 0;
         for (JSONObject item : contacts) {
             if (item == null || item.optBoolean("is_self") || item.has("members") || item.optBoolean("blocked")) continue;
@@ -369,10 +432,19 @@ final class ProfileGroupScreens {
             lbl.setText(cname);
             lbl.setPadding(dp(activity, 12), 0, dp(activity, 8), 0);
             r.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1));
-            Switch toggle = ChatChrome.styledSwitch(activity, cname, false);
+            android.widget.CheckBox toggle = new android.widget.CheckBox(activity);
+            toggle.setContentDescription(cname);
+            toggle.setButtonTintList(android.content.res.ColorStateList.valueOf(SyzweftDesign.ACCENT_BRIGHT));
             r.addView(toggle);
             r.setOnClickListener(v -> toggle.performClick());
             choices.put(toggle, cid);
+            toggle.setOnCheckedChangeListener((button, checked) -> {
+                int count = 0;
+                for (android.widget.CheckBox choice : choices.keySet()) if (choice.isChecked()) count++;
+                hint.setTextColor(SyzweftDesign.TEXT_SECONDARY);
+                hint.setText(count+" selected  ·  Choose at least 2");
+                SpringEngine.Haptics.tick(button);
+            });
             group.addView(r);
         }
 
@@ -439,7 +511,16 @@ final class ProfileGroupScreens {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         Dialog dialog = ChatChrome.page(activity, details.optString("label"),
-            "Your role: " + roleLabel(role), null, null, body);
+            roleLabel(role) + "  ·  " + details.optJSONArray("members").length() + " members", null, null, body);
+        LinearLayout shortcuts = flatGroup(activity);
+        shortcuts.setOrientation(LinearLayout.HORIZONTAL);
+        shortcuts.addView(ChatChrome.quickAction(activity,R.drawable.chat_preview_photo,"Media",()->{
+            dialog.dismiss(); host.onOpenSharedMedia(groupId);
+        }),new LinearLayout.LayoutParams(0,-2,1));
+        shortcuts.addView(ChatChrome.quickAction(activity,R.drawable.chat_search,"Search",()->{
+            dialog.dismiss(); host.onFindInChat(groupId);
+        }),new LinearLayout.LayoutParams(0,-2,1));
+        body.addView(shortcuts);
 
         TextView feedback = new TextView(activity);
         SyzweftDesign.applyText(feedback, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM, SyzweftDesign.STATE_ERROR, false);
@@ -447,19 +528,10 @@ final class ProfileGroupScreens {
         body.addView(feedback);
 
         if (owner || admin) {
-            LinearLayout renameBox = flatGroup(activity);
-            renameBox.setPadding(dp(activity, 14), dp(activity, 14), dp(activity, 14), dp(activity, 14));
-            EditText name = styledField(activity, "Group name",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS, false);
-            name.setText(details.optString("label"));
-            renameBox.addView(name, new LinearLayout.LayoutParams(-1, -2));
-            Button saveName = tonalButton(activity, "Save group name", false);
-            LinearLayout.LayoutParams snLp = new LinearLayout.LayoutParams(-1, -2);
-            snLp.topMargin = dp(activity, 10);
-            saveName.setOnClickListener(v -> submitGroupChange(activity, dialog, feedback, groupId,
-                revision, host, "rename", "label", name.getText().toString()));
-            renameBox.addView(saveName, snLp);
-            body.addView(renameBox);
+            shortcuts.addView(ChatChrome.quickAction(activity,R.drawable.chat_edit,"Rename",()->
+                host.onEditTextSheet("Rename group","Group name",details.optString("label"),"Save",
+                    name -> submitGroupChange(activity,dialog,feedback,groupId,revision,host,"rename","label",name.trim()))),
+                new LinearLayout.LayoutParams(0,-2,1));
         }
 
         addHeading(activity, body, "Members");
@@ -487,11 +559,13 @@ final class ProfileGroupScreens {
                 col.setPadding(dp(activity, 12), 0, dp(activity, 8), 0);
                 TextView l = new TextView(activity);
                 SyzweftDesign.applyText(l, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.TEXT_PRIMARY, false);
+                l.setSingleLine(true);
+                l.setEllipsize(TextUtils.TruncateAt.END);
                 l.setText(mName + (self ? " (you)" : ""));
                 col.addView(l);
                 TextView r = new TextView(activity);
                 SyzweftDesign.applyText(r, SyzweftDesign.CAPTION, SyzweftDesign.REGULAR,
-                    "owner".equals(mRole) ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.TEXT_SECONDARY, false);
+                    "owner".equals(mRole) ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.TEXT_SECONDARY, false);
                 r.setText(roleLabel(mRole));
                 col.addView(r);
                 row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
@@ -505,25 +579,32 @@ final class ProfileGroupScreens {
                 membersGroup.addView(row);
 
                 if (!self && !"owner".equals(mRole) && (owner || (admin && "member".equals(mRole)))) {
-                    LinearLayout ops = new LinearLayout(activity);
-                    ops.setOrientation(LinearLayout.HORIZONTAL);
-                    ops.setPadding(dp(activity, 66), 0, dp(activity, 14), dp(activity, 12));
-                    if (owner) {
-                        boolean promote = !"admin".equals(mRole);
-                        TextView adm = miniChip(activity, promote ? "Make admin" : "Remove admin", false);
-                        adm.setOnClickListener(v -> submitGroupChange(activity, dialog, feedback, groupId,
-                            revision, host, "set_admin", "member", mId, "enabled", Boolean.toString(promote)));
-                        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-2, -2);
-                        alp.setMarginEnd(dp(activity, 8));
-                        ops.addView(adm, alp);
-                    }
-                    TextView rem = miniChip(activity, "Remove", true);
-                    rem.setOnClickListener(v -> host.onConfirmSheet("Confirm group change",
-                        "Remove " + mName + " from this group?", "Remove", true,
-                        () -> submitGroupChange(activity, dialog, feedback, groupId, revision, host,
-                            "remove", "member", mId)));
-                    ops.addView(rem);
-                    membersGroup.addView(ops);
+                    ImageView more = new ImageView(activity);
+                    more.setImageDrawable(SyzweftDesign.icon(activity,R.drawable.chat_more,SyzweftDesign.TEXT_SECONDARY));
+                    more.setContentDescription("Manage "+mName);
+                    more.setBackground(SyzweftDesign.pressable(activity,Color.TRANSPARENT,24,false));
+                    SpringEngine.attachPress(more);
+                    row.addView(more,new LinearLayout.LayoutParams(dp(activity,44),dp(activity,44)));
+                    more.setOnClickListener(v -> {
+                        SpringEngine.Haptics.tick(v);
+                        LinearLayout ops = new LinearLayout(activity);
+                        ops.setOrientation(LinearLayout.VERTICAL);
+                        Dialog menu=host.onBottomSheet(mName,ops);
+                        if(owner){
+                            boolean promote=!"admin".equals(mRole);
+                            addActionRow(activity,ops,R.drawable.chat_shield,promote?"Make admin":"Remove admin",
+                                "Change member permissions",false,()->{
+                                    menu.dismiss();
+                                    submitGroupChange(activity,dialog,feedback,groupId,revision,host,
+                                        "set_admin","member",mId,"enabled",Boolean.toString(promote));
+                                });
+                        }
+                        addActionRow(activity,ops,R.drawable.chat_delete,"Remove member","Remove from this group",true,()->{
+                            menu.dismiss();
+                            host.onConfirmSheet("Remove member?","Remove "+mName+" from this group?","Remove",true,
+                                ()->submitGroupChange(activity,dialog,feedback,groupId,revision,host,"remove","member",mId));
+                        });
+                    });
                 }
             }
         }
@@ -532,8 +613,14 @@ final class ProfileGroupScreens {
         // Selectable candidate rows with avatars (replaces legacy Spinner)
         JSONArray candidates = details.optJSONArray("add_candidates");
         if (candidates != null && candidates.length() > 0) {
-            addHeading(activity, body, "Add Member");
             LinearLayout addGroup = flatGroup(activity);
+            addGroup.setVisibility(View.GONE);
+            LinearLayout invite = flatGroup(activity);
+            addActionRow(activity,invite,R.drawable.chat_person,"Add members",
+                candidates.length()+" available", false,()->{
+                    addGroup.setVisibility(addGroup.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE);
+                });
+            body.addView(invite);
             for (int i = 0; i < candidates.length(); i++) {
                 JSONObject cand = candidates.optJSONObject(i);
                 if (cand == null) continue;
@@ -562,13 +649,7 @@ final class ProfileGroupScreens {
 
         addHeading(activity, body, "Conversation");
         LinearLayout opsGroup = flatGroup(activity);
-        addActionRow(activity, opsGroup, R.drawable.chat_files, "Shared media",
-            "Browse group photos, videos and files", false, () -> {
-                dialog.dismiss();
-                host.onOpenSharedMedia(groupId);
-            });
-        addInsetDivider(activity, opsGroup);
-        addActionRow(activity, opsGroup, R.drawable.chat_delete, "Clear chat history",
+        addActionRow(activity, opsGroup, R.drawable.chat_chats, "Clear chat history",
             "Remove messages on this device", true, () ->
                 host.onConfirmSheet("Clear group history?", "Delete all local messages in this group on this device?",
                     "Clear", true, () -> runAction(() -> NativeTransfer.chatAction(
@@ -576,11 +657,19 @@ final class ProfileGroupScreens {
                         () -> { dialog.dismiss(); host.onRefresh(); }, host::onFeedback, activity)));
         if ("member".equals(role) || admin) {
             addInsetDivider(activity, opsGroup);
-            addActionRow(activity, opsGroup, R.drawable.chat_close, "Leave group",
+            addActionRow(activity, opsGroup, R.drawable.chat_back, "Leave group",
                 "Stop receiving group messages", true, () ->
                     host.onConfirmSheet("Leave this group?", "Stop receiving messages in this group?",
                         "Leave", true, () -> submitGroupChange(activity, dialog, feedback, groupId, revision, host, "leave")));
         }
+        addInsetDivider(activity,opsGroup);
+        addActionRow(activity,opsGroup,R.drawable.chat_delete,"Delete group here",
+            "Remove this group from this device",true,()->
+                host.onConfirmSheet("Delete group on this device?",
+                    "This removes the local chat, files and call history. Other members keep their copies. This does not leave or disband the group.",
+                    "Delete",true,()->runAction(()->NativeTransfer.chatAction(new JSONObject()
+                        .put("action","delete_contact").put("target",groupId).toString()),
+                        ()->{dialog.dismiss();host.onBackToChats();host.onRefresh();},host::onFeedback,activity)));
         body.addView(opsGroup);
     }
 
@@ -605,9 +694,9 @@ final class ProfileGroupScreens {
             for (int i = 0; i < reasons.length; i++) {
                 boolean active = reasons[i].equals(picked[0]);
                 SyzweftDesign.applyText(chipViews[i], SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
-                    active ? SyzweftDesign.ON_CRIMSON : SyzweftDesign.TEXT_SECONDARY, false);
+                    active ? SyzweftDesign.ON_BUBBLE : SyzweftDesign.TEXT_SECONDARY, false);
                 chipViews[i].setBackground(SyzweftDesign.pressable(activity,
-                    active ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED,
+                    active ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.SURFACE_ELEVATED,
                     SyzweftDesign.RADIUS_SM, false));
             }
         };
@@ -653,7 +742,7 @@ final class ProfileGroupScreens {
         submit.setText("Submit report");
         submit.setAllCaps(false);
         submit.setStateListAnimator(null);
-        SyzweftDesign.applyText(submit, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+        SyzweftDesign.applyText(submit, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_BUBBLE, false);
         submit.setMinHeight(dp(activity, SyzweftDesign.TOUCH_MIN));
         submit.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.STATE_ERROR, SyzweftDesign.RADIUS_SM + 2, true));
         SpringEngine.attachPress(submit);
@@ -724,28 +813,6 @@ final class ProfileGroupScreens {
         }).start();
     }
 
-    private static LinearLayout quickTile(Activity activity, int iconRes, String label, Runnable onClick) {
-        LinearLayout tile = new LinearLayout(activity);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER_HORIZONTAL);
-        tile.setPadding(dp(activity, 6), dp(activity, 12), dp(activity, 6), dp(activity, 12));
-        tile.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_MD, false));
-        SpringEngine.attachPress(tile);
-        ImageView iv = new ImageView(activity);
-        iv.setImageDrawable(SyzweftDesign.icon(activity, iconRes, SyzweftDesign.CRIMSON_BRIGHT));
-        tile.addView(iv, new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20)));
-        TextView tv = new TextView(activity);
-        SyzweftDesign.applyText(tv, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD, SyzweftDesign.TEXT_PRIMARY, false);
-        tv.setText(label);
-        tv.setPadding(0, dp(activity, 6), 0, 0);
-        tile.addView(tv);
-        tile.setOnClickListener(v -> {
-            SpringEngine.Haptics.tick(v);
-            onClick.run();
-        });
-        return tile;
-    }
-
     private static TextView miniChip(Activity activity, String label, boolean danger) {
         TextView chip = new TextView(activity);
         SyzweftDesign.applyText(chip, SyzweftDesign.CAPTION, SyzweftDesign.SEMIBOLD,
@@ -755,7 +822,7 @@ final class ProfileGroupScreens {
         chip.setMinHeight(dp(activity, 34));
         chip.setPadding(dp(activity, 12), dp(activity, 6), dp(activity, 12), dp(activity, 6));
         chip.setBackground(SyzweftDesign.pressable(activity,
-            danger ? SyzweftDesign.CRIMSON_WASH : SyzweftDesign.SURFACE_ELEVATED,
+            danger ? SyzweftDesign.ACCENT_WASH : SyzweftDesign.SURFACE_ELEVATED,
             SyzweftDesign.RADIUS_SM, false));
         SpringEngine.attachPress(chip);
         return chip;
@@ -804,7 +871,7 @@ final class ProfileGroupScreens {
 
         ImageView ico = new ImageView(activity);
         ico.setImageDrawable(SyzweftDesign.icon(activity, iconRes,
-            danger ? SyzweftDesign.STATE_ERROR : SyzweftDesign.CRIMSON_BRIGHT));
+            danger ? SyzweftDesign.STATE_ERROR : SyzweftDesign.ACCENT_BRIGHT));
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20));
         ilp.setMarginEnd(dp(activity, 14));
         row.addView(ico, ilp);
@@ -868,9 +935,9 @@ final class ProfileGroupScreens {
         b.setText(text);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
-        SyzweftDesign.applyText(b, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+        SyzweftDesign.applyText(b, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACTION_INK, false);
         b.setMinHeight(dp(activity, SyzweftDesign.TOUCH_MIN));
-        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_SM + 2, true));
+        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_SM + 2, true));
         SpringEngine.attachPress(b);
         return b;
     }

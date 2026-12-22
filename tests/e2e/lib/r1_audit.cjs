@@ -25,10 +25,10 @@ const REACTION_EMOJIS = new Set(["👍", "❤️", "😂", "😮", "😢", "🙏
 const RAW_GLYPH_CHROME = ["×", "›", "▸", "◷", "✓✓", "♫", "▶", "Ⅱ", "⋯", "←"];
 
 async function auditAestheticR1(page, options = {}) {
-  const { checkBubbleGrouping = false, expectCrimson = true } = options;
+  const { checkBubbleGrouping = false, expectIce = true } = options;
 
   return page.evaluate(
-    ({ forbiddenTokens, rawGlyphs, reactionEmojis, checkBubbleGrouping, expectCrimson }) => {
+    ({ forbiddenTokens, rawGlyphs, reactionEmojis, checkBubbleGrouping, expectIce }) => {
       const violations = [];
       const metrics = {};
 
@@ -52,17 +52,13 @@ async function auditAestheticR1(page, options = {}) {
         };
       };
 
-      const isCrimson = (rgb) =>
+      const isIce = (rgb) =>
         Boolean(
           rgb &&
             rgb.a > 0.2 &&
-            rgb.r >= 125 &&
-            rgb.r <= 215 &&
-            rgb.g <= 55 &&
-            rgb.b >= 15 &&
-            rgb.b <= 80 &&
-            rgb.b > rgb.g &&
-            rgb.r - Math.max(rgb.g, rgb.b) >= 70
+            rgb.b >= 248 && rgb.g > rgb.r && rgb.b > rgb.g &&
+            ((rgb.r >= 215 && rgb.r <= 230 && rgb.g >= 225) ||
+             (rgb.r >= 174 && rgb.r <= 186 && rgb.g >= 198 && rgb.g <= 210))
         );
 
       // 1. Root & primary shell background must be pure AMOLED #000000
@@ -112,7 +108,7 @@ async function auditAestheticR1(page, options = {}) {
           // ignore cross-origin sheets if any
         }
       }
-      let crimsonHits = 0;
+      let iceHits = 0;
       const allVisible = [...document.querySelectorAll("*")].filter(isVisible);
       for (const el of allVisible) {
         const cs = getComputedStyle(el);
@@ -122,19 +118,19 @@ async function auditAestheticR1(page, options = {}) {
             if (val.includes(tok)) foundForbidden.add(tok);
           }
           const rgb = parseRgb(val);
-          if (isCrimson(rgb)) crimsonHits++;
+          if (isIce(rgb)) iceHits++;
         }
       }
       metrics.forbiddenTokens = [...foundForbidden];
-      metrics.crimsonHits = crimsonHits;
+      metrics.iceHits = iceHits;
       if (foundForbidden.size > 0) {
         violations.push(`Forbidden legacy tokens found: ${[...foundForbidden].join(", ")}`);
       }
-      if (expectCrimson && crimsonHits === 0) {
-        violations.push("No deep crimson accent color detected on visible controls/tokens");
+      if (expectIce && iceHits === 0) {
+        violations.push("No ice accent color detected on visible controls/tokens");
       }
 
-      // 4. Zero decorative all-around borders, gradients, backdrop-filter, decorative shadows
+      // 4. Keep effects off large black planes. Only local controls and raised surfaces use highlights.
       const surfaceSelectors = [
         '[data-testid="app-shell"]',
         '[data-testid="nav-rail"]',
@@ -219,7 +215,7 @@ async function auditAestheticR1(page, options = {}) {
         const tag = el.tagName.toLowerCase();
         const cs = getComputedStyle(el);
         if (tag !== "img" && tag !== "svg" && tag !== "canvas" && tag !== "video" && cs.backgroundImage && cs.backgroundImage !== "none") {
-          if (/gradient\(/i.test(cs.backgroundImage)) gradientHits++;
+          if (/gradient\(/i.test(cs.backgroundImage) && !el.matches(".msg-bubble, .chat-avatar, .chat-composer")) gradientHits++;
         }
         const bf = cs.backdropFilter || cs.webkitBackdropFilter || "none";
         if (bf && bf !== "none") backdropHits++;
@@ -232,7 +228,8 @@ async function auditAestheticR1(page, options = {}) {
           el.matches(shadowSelectorStr) &&
           !(el === document.activeElement && el.matches("input, textarea, button, a, summary"))
         ) {
-          if (cs.boxShadow && cs.boxShadow !== "none") shadowHits++;
+          if (cs.boxShadow && cs.boxShadow !== "none" &&
+              !el.matches('.msg-bubble, .chat-avatar, .chat-composer, .inbox-search, .chat-group-dialog, .chat-contacts > [aria-pressed="true"]')) shadowHits++;
         }
       }
       metrics.gradientHits = gradientHits;
@@ -329,7 +326,7 @@ async function auditAestheticR1(page, options = {}) {
       rawGlyphs: RAW_GLYPH_CHROME,
       reactionEmojis: [...REACTION_EMOJIS],
       checkBubbleGrouping,
-      expectCrimson,
+      expectIce,
     }
   );
 }

@@ -1,47 +1,57 @@
-/* Syzweft Centralized Design System Tokens — AMOLED Dark-Only (Milestone 1) */
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./Inter.ttf") format("truetype");
+}
 :root {
   color-scheme: dark;
 
   /* Canvas & Tonal Surface Elevation */
   --syz-bg-canvas: #000000;
-  --syz-surface-1: #0A0A0D;
-  --syz-surface-2: #121216;
-  --syz-surface-3: #1A1A20;
-  --syz-surface-4: #24242C;
-  --syz-surface-hover: #1E1E26;
-  --syz-surface-pressed: #282832;
+  --syz-surface-1: #0E0E10;
+  --syz-surface-2: #171719;
+  --syz-surface-3: #202023;
+  --syz-surface-4: #303034;
+  --syz-surface-hover: #1C1C1F;
+  --syz-surface-pressed: #29292D;
   --syz-scrim: rgba(0, 0, 0, 0.80);
 
-  /* Single Committed Signature Accent: Deep Crimson */
-  --syz-accent: #A4162E;
-  --syz-accent-hover: #BD1E38;
-  --syz-accent-pressed: #8A1125;
-  --syz-accent-wash: #23070D;
-  --syz-accent-muted: rgba(164, 22, 46, 0.22);
-  --syz-on-accent: #FFF2F4;
-  --syz-on-accent-muted: rgba(255, 242, 244, 0.80);
+  /* Glacier blue on graphite */
+  --syz-accent: #DFE9FF;
+  --syz-accent-hover: #F4F7FF;
+  --syz-accent-pressed: #B9CCF1;
+  --syz-accent-wash: #1C2230;
+  --syz-accent-text: #B4CCFF;
+  --syz-outgoing: #202D45;
+  --syz-accent-muted: rgba(180, 204, 255, 0.14);
+  --syz-action-ink: #10151F;
+  --syz-on-accent: #FFFFFF;
+  --syz-on-accent-muted: rgba(222, 232, 255, 0.80);
 
   /* Text Hierarchy */
-  --syz-text-primary: #F5F5F7;
-  --syz-text-secondary: #9E9EA9;
-  --syz-text-tertiary: #656570;
+  --syz-text-primary: #F5F5F6;
+  --syz-text-secondary: #ADADB5;
+  --syz-text-tertiary: #91919B;
 
   /* Understated Functional States & Structural Hairline */
   --syz-state-success: #2E9E6B;
   --syz-state-warning: #D99126;
-  --syz-state-error: #E5484D;
+  --syz-state-error: #FF7E83;
+  --syz-danger-fill: #B51D37;
   --syz-state-error-wash: #260B10;
   --syz-state-info: #8E8E9A;
-  --syz-hairline: #1C1C22;
+  --syz-hairline: #222225;
 
   /* Muted Monogram Avatar Tones */
-  --syz-tone-0: #23070D;
-  --syz-tone-1: #1D1F28;
-  --syz-tone-2: #1B2420;
-  --syz-tone-3: #241D26;
+  --syz-tone-0: #382C29;
+  --syz-tone-1: #222D42;
+  --syz-tone-2: #213434;
+  --syz-tone-3: #322A40;
 
   /* Typography */
-  --syz-font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --syz-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --syz-font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --syz-text-micro: 11px;
   --syz-text-caption: 12px;
@@ -71,9 +81,9 @@
   --syz-radius-sm: 10px;
   --syz-radius-md: 14px;
   --syz-radius-lg: 18px;
-  --syz-radius-bubble: 18px;
+  --syz-radius-bubble: 19px;
   --syz-radius-bubble-inner: 5px;
-  --syz-radius-avatar: 12px;
+  --syz-radius-avatar: 50%;
   --syz-radius-full: 999px;
 
   /* Motion & Tactile Curves (Critically / Near-Critically Damped, Non-Bouncy) */

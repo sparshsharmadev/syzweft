@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
-const { locate, hexId } = require("./desktop_helpers.cjs");
+const { locate, hexId, chooseAttachment } = require("./desktop_helpers.cjs");
 const { auditAestheticR1, auditViewportOverflow, auditMessageGrouping } = require("./r1_audit.cjs");
 
 const PASS = "correct-horse-e2e-vault";
@@ -104,14 +104,14 @@ function makePart1Tests() {
       await img.waitFor({ state: "visible" });
       await img.click();
       await (await locate(alice.page, "media-lightbox", c.mode)).waitFor({ state: "visible" });
-      const r1 = await auditAestheticR1(alice.page, { expectCrimson: false });
+      const r1 = await auditAestheticR1(alice.page, { expectIce: false });
       assert.equal(r1.metrics.forbiddenTokens.length, 0, `Forbidden tokens in lightbox: ${r1.metrics.forbiddenTokens}`);
       await alice.page.keyboard.press("Escape");
       const voiceBtn = (await locate(alice.page, "voice-call-btn", c.mode)).first();
       await voiceBtn.waitFor({ state: "visible" });
       await voiceBtn.click();
       await (await locate(alice.page, "call-panel", c.mode)).first().waitFor({ state: "visible" });
-      const r1Call = await auditAestheticR1(alice.page, { expectCrimson: false });
+      const r1Call = await auditAestheticR1(alice.page, { expectIce: false });
       assert.equal(r1Call.metrics.forbiddenTokens.length, 0, `Forbidden tokens in WebRTC call surface: ${r1Call.metrics.forbiddenTokens}`);
       await (await locate(alice.page, "call-close", c.mode)).first().click();
     },
@@ -1095,7 +1095,7 @@ function makePart1Tests() {
         writeFileSync(fpath, buf);
         await alice.page.unroute("**/api/pick").catch(() => {});
         await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fpath, size: buf.length } }));
-        await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+        await chooseAttachment(alice.page, c.mode);
         await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       }
       await bob.page.waitForFunction(() => document.querySelectorAll(".preview-card img, [data-testid='message-item'] img").length >= 2);
@@ -1116,7 +1116,7 @@ function makePart1Tests() {
       writeFileSync(fpath, buf);
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fpath, size: buf.length } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       const img = alice.page.locator(".preview-card img, [data-testid='message-item'] img").first();
       await img.waitFor({ state: "visible" });
@@ -1144,7 +1144,7 @@ function makePart1Tests() {
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: vpath, size: clip.length } }));
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await bob.page.waitForFunction(() => document.querySelector(".preview-card video, [data-testid='message-item'] video")?.videoWidth > 0);
       await bob.page.locator(".preview-card:has(video), [data-testid='message-item']:has(video)").first().click();
@@ -1158,7 +1158,7 @@ function makePart1Tests() {
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: fpath, size: largeBuf.length } }));
       await c.openChatByLabel(alice, "Bob");
       await c.openChatByLabel(bob, "Alice");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await bob.page.getByText(/tap to load|load/i).first().waitFor({ state: "visible", timeout: 20000 });
       assert.equal(await bob.page.locator(".preview-card img, [data-testid='message-item'] img").count(), 0);
@@ -1181,7 +1181,7 @@ function makePart1Tests() {
       writeFileSync(corruptPath, Buffer.from("NOT_A_REAL_PNG_BYTES"));
       await alice.page.route("**/api/pick", (route) => route.fulfill({ json: { path: corruptPath, size: 21 } }));
       await c.openChatByLabel(alice, "Bob");
-      await alice.page.locator("#chat-attach, [data-testid='composer-attach']").first().click();
+      await chooseAttachment(alice.page, c.mode);
       await alice.page.locator("#chat-confirm-send, [data-testid='attachment-preview-strip'] button").filter({ hasText: /send/i }).first().click();
       await alice.page.getByText(/preview unavailable|retry|download corrupt\.png/i).first().waitFor({ state: "visible" });
     },

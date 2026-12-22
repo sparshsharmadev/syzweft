@@ -1,3 +1,4 @@
+pub mod account;
 use std::{
     fs::{self, File},
     io::Write,
@@ -20,9 +21,13 @@ use tokio::{
     io::{self, AsyncReadExt, AsyncWriteExt},
     time::timeout,
 };
+use tokio_util::compat::{
+    FuturesAsyncReadCompatExt, FuturesAsyncWriteCompatExt, TokioAsyncReadCompatExt,
+    TokioAsyncWriteCompatExt,
+};
 use tokio_util::sync::CancellationToken;
 
-use super::{ChatNetwork, MAX_HISTORY, Store, invites, is_hex_id, random_bytes};
+use super::{ChatNetwork, Store, invites, is_hex_id, random_bytes};
 use crate::{CONTROL_TIMEOUT, identity, transport};
 
 const ALPN: &[u8] = b"syzweft/chat-move/1";
@@ -74,6 +79,76 @@ pub async fn receive(
 
 pub async fn send(state: &Path, passphrase: SecretString, link: &str) -> Result<()> {
     send_with_relay(state, passphrase, link, ChatNetwork::load(state)?.relay()?).await
+}
+
+const BACKUP_HEADER: &[u8] = b"syzweft-chat-backup-v1\n";
+
+/// One offline copy, without the retirement handshake used by a live move.
+/// Both file names and contents travel inside the passphrase-encrypted age stream.
+pub async fn backup(state: &Path, passphrase: SecretString, output: File) -> Result<()> {
+    let meta = output.metadata()?;
+    ensure!(!meta.is_file() || meta.len() == 0, "choose a new backup file");
+    ensure!(state.join("device.key").is_file(), "no device identity to back up");
+    let key = existing_key(state, passphrase.clone())?;
+    let _store = Store::open(state, &key)?;
+    ensure!(!state.join("chat-moved").try_exists()?, "this device has moved");
+    let paths = snapshot_paths(state)?;
+    let writer = tokio::fs::File::from_std(output.try_clone()?);
+    let mut encrypted = crate::vault::passphrase_encryptor(passphrase)?
+        .wrap_async_output(writer.compat_write())
+        .await?
+        .compat_write();
+    encrypted.write_all(BACKUP_HEADER).await?;
+    send_snapshot(state, &paths, &mut encrypted).await?;
+    encrypted.shutdown().await.context("finish backup")?;
+    if meta.is_file() {
+        output.sync_all().context("save backup")?;
+    }
+    Ok(())
+}
+
+/// Only publish a complete, authenticated snapshot to a previously absent vault.
+pub async fn restore(state: &Path, passphrase: SecretString, input: File) -> Result<()> {
+    ensure!(!state.try_exists()?, "restore needs a fresh installation");
+    let reader = io::BufReader::new(tokio::fs::File::from_std(input));
+    let decryptor = age::Decryptor::new_async_buffered(reader.compat()).await?;
+    ensure!(decryptor.is_scrypt(), "expected a passphrase-encrypted backup");
+    let identity = crate::vault::passphrase_identity(passphrase.clone());
+    let mut decrypted = decryptor
+        .decrypt_async(std::iter::once(&identity as &dyn age::Identity))
+        .context("check the backup passphrase")?
+        .compat();
+    let mut header = [0; BACKUP_HEADER.len()];
+    decrypted.read_exact(&mut header).await?;
+    ensure!(header == BACKUP_HEADER, "unsupported Syzweft backup");
+    let parent = state.parent().context("missing app storage directory")?;
+    fs::create_dir_all(parent)?;
+    let stage = TempDir::new_in(parent)?;
+    stage_snapshot(&mut decrypted, stage.path(), passphrase).await?;
+    // Force verification of the final age chunk before publishing the staged files.
+    ensure!(decrypted.read(&mut [0]).await? == 0, "unexpected backup data");
+    publish(stage.path(), state)
+}
+
+/// Desktop state shares its root with application files. Restore to a new
+/// account directory, retaining the deterministic offline sign-in slot.
+#[cfg(not(target_os = "android"))]
+pub async fn restore_desktop(root: &Path, password: SecretString, input: File) -> Result<String> {
+    ensure!(!root.join("device.key").exists() && !root.join("account-current").exists(),
+        "Restore needs a fresh installation");
+    let accounts = root.join("accounts");
+    fs::create_dir_all(&accounts)?;
+    let temp = TempDir::new_in(&accounts)?;
+    let state = temp.path().join("restored");
+    restore(&state, password.clone(), input).await?;
+    let key = existing_key(&state, password)?;
+    let slot = account::binding_slot(&state, &key)?.unwrap_or(super::random_hex::<32>()?);
+    let marker = tempfile::NamedTempFile::new_in(root)?;
+    fs::write(marker.path(), &slot)?;
+    marker.as_file().sync_all()?;
+    publish(&state, &accounts.join(&slot))?;
+    marker.persist_noclobber(root.join("account-current"))?;
+    Ok(slot)
 }
 
 async fn receive_with_relay(
@@ -219,21 +294,52 @@ fn retire(state: &Path) -> Result<()> {
     marker.write_all(b"syzweft-chat-move-v1\n")?;
     marker.as_file().sync_all()?;
     marker.persist(state.join("chat-moved"))?;
+    #[cfg(unix)]
     File::open(state)?.sync_all()?;
     Ok(())
 }
 
 fn publish(stage: &Path, target: &Path) -> Result<()> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     use rustix::fs::{CWD, RenameFlags, renameat_with};
+    #[cfg(unix)]
     File::open(stage)?.sync_all()?;
+    #[cfg(target_vendor = "apple")]
+    {
+        use std::{ffi::CString, os::unix::ffi::OsStrExt};
+        let from = CString::new(stage.as_os_str().as_bytes())?;
+        let to = CString::new(target.as_os_str().as_bytes())?;
+        // Both nul-terminated path buffers live through this exclusive rename.
+        if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        unsafe extern "system" { fn MoveFileW(from: *const u16, to: *const u16) -> i32; }
+        let wide = |path: &Path| path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+        let (from, to) = (wide(stage), wide(target));
+        ensure!(!from[..from.len()-1].contains(&0) && !to[..to.len()-1].contains(&0), "Invalid vault path");
+        // MoveFileW fails when the destination already exists.
+        if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     renameat_with(CWD, stage, CWD, target, RenameFlags::NOREPLACE)
         .context("receiving phone already has Syzweft data")?;
+    #[cfg(unix)]
     File::open(target.parent().context("missing app storage directory")?)?.sync_all()?;
     Ok(())
 }
 
 fn snapshot_paths(state: &Path) -> Result<Vec<String>> {
     let mut paths = vec!["device.key".to_owned()];
+    if state.join(account::BINDING).try_exists()? {
+        paths.push(account::BINDING.into());
+    }
     if state.join("chat.enc").try_exists()? {
         paths.push("chat.enc".into());
     }
@@ -267,7 +373,7 @@ fn snapshot_paths(state: &Path) -> Result<Vec<String>> {
 }
 
 fn allowed_path(name: &str) -> bool {
-    if matches!(name, "device.key" | "chat.enc" | "chat-network.json") {
+    if matches!(name, "device.key" | account::BINDING | "chat.enc" | "chat-network.json") {
         return true;
     }
     let parts: Vec<_> = name.split('/').collect();
@@ -283,7 +389,11 @@ fn allowed_path(name: &str) -> bool {
         })
 }
 
-async fn send_snapshot(state: &Path, paths: &[String], upload: &mut SendStream) -> Result<()> {
+async fn send_snapshot(
+    state: &Path,
+    paths: &[String],
+    upload: &mut (impl io::AsyncWrite + Unpin),
+) -> Result<()> {
     let mut total = 0u64;
     upload.write_u32(u32::try_from(paths.len())?).await?;
     for relative in paths {
@@ -307,7 +417,7 @@ async fn send_snapshot(state: &Path, paths: &[String], upload: &mut SendStream) 
 }
 
 async fn stage_snapshot(
-    upload: &mut RecvStream,
+    upload: &mut (impl io::AsyncRead + Unpin),
     stage: &Path,
     passphrase: SecretString,
 ) -> Result<()> {
@@ -324,7 +434,7 @@ async fn stage_snapshot(
         let size = upload.read_u64().await?;
         let limit = match name {
             "device.key" => 4096,
-            "chat.enc" => MAX_HISTORY as u64 + 128,
+            account::BINDING => 4096,
             "chat-network.json" => 8192,
             _ => MAX_BYTES,
         };
@@ -346,6 +456,7 @@ async fn stage_snapshot(
             "truncated move snapshot"
         );
         file.sync_all().await?;
+        #[cfg(unix)]
         for ancestor in parent.ancestors().take_while(|dir| dir.starts_with(stage)) {
             tokio::fs::File::open(ancestor).await?.sync_all().await?;
         }
@@ -354,6 +465,7 @@ async fn stage_snapshot(
     tokio::task::spawn_blocking(move || {
         let key = existing_key(&stage, passphrase)?;
         Store::open(&stage, &key)?;
+        account::binding_slot(&stage, &key)?;
         super::ChatNetwork::load(&stage)?.relay()?;
         Ok::<_, anyhow::Error>(())
     })
@@ -370,6 +482,101 @@ mod tests {
 
     fn password() -> SecretString {
         SecretString::from("Migration test passphrase".to_owned())
+    }
+
+    #[test]
+    fn local_history_exceeds_old_64_mib_limit() -> Result<()> {
+        let state = tempfile::tempdir()?;
+        let key = SecretKey::generate();
+        {
+            let mut store = Store::open(state.path(), &key)?;
+            let mut history = store.history.clone();
+            for n in 0..16_384 {
+                history.self_messages.push(super::super::Message {
+                relay_status:None,
+                    id: format!("{n:032x}"), text: "x".repeat(4096), time: 1,
+                    outgoing: true, delivered: true, attachment: None, reply_to: None,
+                    marks: Default::default(),
+                });
+            }
+            store.save(history)?;
+        }
+        assert!(state.path().join("chat.enc").metadata()?.len() > 64 * 1024 * 1024);
+        let store = Store::open(state.path(), &key)?;
+        assert_eq!(store.history.self_messages.len(), 16_384);
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn offline_backup_streams_to_provider_and_restores_desktop() -> Result<()> {
+        use std::os::{fd::OwnedFd, unix::net::UnixStream};
+        let temp = tempfile::tempdir()?;
+        let state = temp.path().join("phone");
+        let desktop = temp.path().join("desktop");
+        let key = identity::load_with(&state, |_| Ok(password()))?;
+        let (writer, reader) = UnixStream::pair()?;
+        let (saved, opened) = tokio::join!(
+            backup(&state, password(), File::from(OwnedFd::from(writer))),
+            restore_desktop(&desktop, password(), File::from(OwnedFd::from(reader))),
+        );
+        saved?;
+        let slot = opened?;
+        assert_eq!(fs::read_to_string(desktop.join("account-current"))?, slot);
+        assert_eq!(existing_key(&desktop.join("accounts").join(slot), password())?.public(), key.public());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn offline_backup_restores_after_uninstall_without_overwriting_or_retiring() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let state = temp.path().join("transfer-state");
+        let archive = temp.path().join("outside-app.age");
+        let key = identity::load_with(&state, |_| Ok(password()))?;
+        {
+            let mut store = Store::open(&state, &key)?;
+            let mut history = store.history.clone();
+            history.self_messages.push(super::super::Message {
+                relay_status:None,
+                id: "a".repeat(32),
+                text: "offline test message".into(),
+                time: 1,
+                outgoing: true,
+                delivered: true,
+                attachment: None,
+                reply_to: None,
+                marks: Default::default(),
+            });
+            store.save(history)?;
+        }
+        let path = format!("chat-files/incoming/{}/{}.szw", key.public(), "b".repeat(32));
+        fs::create_dir_all(state.join(&path).parent().unwrap())?;
+        let payload = vec![42; 200_000];
+        fs::write(state.join(&path), &payload)?;
+        fs::write(state.join("unrelated.txt"), "skip")?;
+        backup(&state, password(), File::create_new(&archive)?).await?;
+        assert!(!state.join("chat-moved").exists());
+        assert!(restore(&state, password(), File::open(&archive)?).await.is_err());
+        assert!(state.join("unrelated.txt").exists());
+        fs::remove_dir_all(&state)?;
+        let wrong = SecretString::from("wrong test passphrase".to_owned());
+        assert!(restore(&state, wrong, File::open(&archive)?).await.is_err());
+        assert!(!state.exists());
+        let damaged = temp.path().join("damaged.age");
+        let mut bytes = fs::read(&archive)?;
+        assert!(bytes.starts_with(b"age-encryption.org/v1"));
+        assert!(!bytes.windows(path.len()).any(|part| part == path.as_bytes()));
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(&damaged, bytes)?;
+        assert!(restore(&state, password(), File::open(damaged)?).await.is_err());
+        assert!(!state.exists());
+        restore(&state, password(), File::open(archive)?).await?;
+        assert_eq!(existing_key(&state, password())?.public(), key.public());
+        let store = Store::open(&state, &key)?;
+        assert_eq!(store.history.self_messages[0].text, "offline test message");
+        assert_eq!(fs::read(state.join(path))?, payload);
+        assert!(!state.join("unrelated.txt").exists());
+        Ok(())
     }
 
     async fn start_test_receiver(

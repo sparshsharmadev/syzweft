@@ -28,18 +28,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class MessageService extends Service {
     private static final String CONNECTION_CHANNEL = "syzweft_connection";
     private static final String MESSAGE_CHANNEL = "syzweft_messages";
-    private static final String CALL_CHANNEL = "syzweft_incoming_calls";
+    static final String CALL_CHANNEL = "syzweft_incoming_calls";
     private static final int CONNECTION_ID = 1001;
-    private static final int MESSAGE_ID = 1002;
-    private static final int CALL_ID = 1003;
-    private static final int CALL_NOTICE = 4;
-    private static volatile boolean chatVisible;
+    static final int MESSAGE_ID = 1002;
+    static final int CALL_ID = 1003;
+    private String liveChannel;
     private static volatile WeakReference<ChatActivity> foreground = new WeakReference<>(null);
-    private static final String DECLINE = "dev.syzweft.decline";
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String ringing = "";
+    private long missingSince;
 
     private volatile boolean running;
+    private boolean receiverReady;
     private Thread worker;
     private final AtomicBoolean routeChanged = new AtomicBoolean();
     private final ConnectivityManager.NetworkCallback routes = new ConnectivityManager.NetworkCallback() {
@@ -48,21 +49,36 @@ public final class MessageService extends Service {
         }
     };
 
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        NotificationManager manager = getSystemService(NotificationManager.class);
+    static String channels(NotificationManager manager) {
+        String liveChannel = "syzweft_live_messages";
         manager.createNotificationChannel(new NotificationChannel(
             CONNECTION_CHANNEL, "Background connection", NotificationManager.IMPORTANCE_LOW));
-        manager.createNotificationChannel(new NotificationChannel(
-            MESSAGE_CHANNEL, "Messages and file offers", NotificationManager.IMPORTANCE_DEFAULT));
+        NotificationChannel previous = manager.getNotificationChannel(MESSAGE_CHANNEL);
+        // Keep explicit sound, mute and priority choices from older installations.
+        if (previous != null && (previous.hasUserSetImportance() || previous.hasUserSetSound()
+                || previous.getImportance() != NotificationManager.IMPORTANCE_DEFAULT)) {
+            liveChannel = MESSAGE_CHANNEL;
+        } else {
+            NotificationChannel messages = new NotificationChannel(
+                liveChannel, "Incoming messages and files", NotificationManager.IMPORTANCE_HIGH);
+            messages.enableVibration(true);
+            manager.createNotificationChannel(messages);
+        }
         NotificationChannel calls = new NotificationChannel(
             CALL_CHANNEL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH);
         calls.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
             new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
         calls.enableVibration(true);
         manager.createNotificationChannel(calls);
-        Notification ongoing = notification(CONNECTION_CHANNEL, "Receiving in the background")
+        return liveChannel;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        liveChannel = channels(manager);
+        Notification ongoing = notification(this, CONNECTION_CHANNEL, "Receiving in the background")
             .setOngoing(true)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .build();
@@ -79,34 +95,17 @@ public final class MessageService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && DECLINE.equals(intent.getAction())) {
-            String expected = intent.getStringExtra("call");
-            if (ringing.equals(expected)) {
-                getSystemService(NotificationManager.class).cancel(CALL_ID);
-                new Thread(() -> {
-                    JSONObject invite = incomingCall();
-                    if (invite == null || !expected.equals(invite.optString("call"))) return;
-                    try {
-                        if (invite.optBoolean("locked")) {
-                            NativeTransfer.chatMailboxPoll(expected, false);
-                            return;
-                        }
-                        JSONObject leave = new JSONObject().put("action","call_send")
-                            .put("to",invite.getString("from")).put("call",expected)
-                            .put("group",invite.opt("group")).put("revision",invite.getLong("revision"))
-                            .put("signal",new JSONObject().put("kind","leave"));
-                        NativeTransfer.chatAction(leave.toString());
-                    } catch (Exception ignored) { /* Expired or disconnected. */ }
-                },"Decline call").start();
-            }
-        }
         return START_STICKY;
     }
 
     @Override public void onTaskRemoved(Intent intent) {
-        chatVisible = false;
+        if (intent != null && intent.getComponent() != null &&
+                (IncomingCallActivity.class.getName().equals(intent.getComponent().getClassName())
+                 || MediaActivity.class.getName().equals(intent.getComponent().getClassName()))) return;
         foreground.clear();
-        ChatActivity.lockAfterExit(getApplicationContext());
+        ChatActivity.backgroundAfterExit(getApplicationContext());
+        if (PushDelivery.enabled(this)) stopSelf();
+        else routeChanged.set(true);
         super.onTaskRemoved(intent);
     }
 
@@ -120,107 +119,173 @@ public final class MessageService extends Service {
         running = false;
         if (worker != null) worker.interrupt();
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(routes);
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        manager.cancel(MESSAGE_ID);
-        manager.cancel(CALL_ID);
         super.onDestroy();
     }
 
     static void setChatVisible(ChatActivity context, boolean visible) {
         foreground = new WeakReference<>(visible ? context : null);
-        chatVisible = visible;
         if (visible) {
             NotificationManager manager = context.getSystemService(NotificationManager.class);
             manager.cancel(MESSAGE_ID);
+            String target = context.visibleChat();
+            if (!target.isEmpty()) manager.cancel(target, MESSAGE_ID);
         }
     }
 
     private void receiveNotices() {
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        try {
-            boolean wasLocked = false;
-            if (DeliveryKey.configured(this)) DeliveryKey.start(this, false);
-            while (running && !Thread.currentThread().isInterrupted()) {
-                if (routeChanged.getAndSet(false)) {
+        boolean wasLocked = false;
+        long retryAt = 0;
+        while (running && !Thread.currentThread().isInterrupted()) {
+            try {
+                boolean changed = routeChanged.getAndSet(false);
+                if (!receiverReady && (changed || android.os.SystemClock.elapsedRealtime() >= retryAt)) {
+                    retryAt = android.os.SystemClock.elapsedRealtime() + 30000;
+                    receiverReady = DeliveryKey.configured(this) && DeliveryKey.start(this, false);
+                }
+                if (changed) {
                     NativeTransfer.chatMailboxPoll("", true);
                     try {
                         NativeTransfer.chatAction("{\"action\":\"network_changed\"}");
                     } catch (RuntimeException locked) { /* Unlocking opens a fresh connection. */ }
                 }
-                int notice = NativeTransfer.chatWaitNotice();
+                String raw = NativeTransfer.chatWaitNotice();
                 if (!running) break;
                 // Peeking never drains SDP, offers or hang-ups needed by the call screen.
                 JSONObject invite = incomingCall();
                 String next = invite == null ? "" : invite.optString("call");
                 boolean locked = invite != null && invite.optBoolean("locked");
-                if (!next.equals(ringing) || locked != wasLocked) {
-                    wasLocked = locked;
-                    ringing = next;
-                    manager.cancel(CALL_ID);
-                    if (!next.isEmpty()) main.post(() -> announce(invite,next));
+                if (!next.isEmpty()) {
+                    missingSince = 0;
+                    if (!next.equals(ringing) || locked != wasLocked) {
+                        wasLocked = locked;
+                        ringing = next;
+                        main.post(() -> announce(invite,next));
+                    }
+                } else if (!ringing.isEmpty()) {
+                    // A chat session can briefly disappear during mailbox handoff.
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (missingSince == 0) missingSince = now;
+                    else if (now - missingSince >= 1200) {
+                        String ended = ringing;
+                        ringing = "";
+                        missingSince = 0;
+                        IncomingCallActivity.dismiss(this, ended);
+                    }
                 }
-                if (notice == 0) {
+                if (raw == null) {
                     Thread.sleep(300);
-                } else if (notice != CALL_NOTICE && running && (!chatVisible || notice == 5) && canNotify()) {
-                    String body = notice == 5 ? "New message · Unlock to read" : notice == 3 ? "New group conversation"
-                        : notice == 2 ? "New file offer" : "New message";
-                    Notification incoming = notification(MESSAGE_CHANNEL, body)
-                        .setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true).build();
-                    manager.notify(MESSAGE_ID, incoming);
-                    if ((chatVisible && notice != 5) || !running) manager.cancel(MESSAGE_ID);
+                } else {
+                    JSONObject event = new JSONObject(raw);
+                    String kind = event.getString("kind");
+                    String target = event.optString("target");
+                    if (!"call".equals(kind)) main.post(() -> showMessage(kind, target, event));
                 }
+            } catch (InterruptedException stop) {
+                Thread.currentThread().interrupt();
+            } catch (RuntimeException | JSONException unavailable) {
+                android.util.Log.w("Syzweft", "Retrying notification listener");
+                android.os.SystemClock.sleep(1000);
             }
-        } catch (InterruptedException stop) {
-            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void showMessage(String kind, String target, JSONObject event) {
+        if (!running || !canNotify()) return;
+        ChatActivity active = foreground.get();
+        if (!target.isEmpty() && active != null && target.equals(active.visibleChat())) return;
+        String body = "locked".equals(kind) ? "New message · Unlock to read"
+            : "group".equals(kind) ? "New group conversation"
+            : "file".equals(kind) ? "New file offer" : "New message";
+        String text = event.optString("body");
+        notifyMessage(this, liveChannel, text.isEmpty() ? body : text, target, false, event.optString("title"), event.optJSONArray("lines"));
+    }
+
+    static android.graphics.Bitmap logo(Context c) {
+        return android.graphics.BitmapFactory.decodeResource(c.getResources(), R.drawable.syzweft_notification);
+    }
+    static synchronized void clearPreviews(Context c) {
+        NotificationManager manager = c.getSystemService(NotificationManager.class);
+        hints.clear();
+        for (android.service.notification.StatusBarNotification n : manager.getActiveNotifications()) {
+            if (n.getId() == MESSAGE_ID) manager.cancel(n.getTag(), MESSAGE_ID);
+        }
+    }
+    static boolean previews(Context c) {
+        return DeviceSession.available(c) && c.getSharedPreferences("alerts",MODE_PRIVATE).getBoolean("preview",true);
+    }
+    private static final java.util.Map<String, Long> hints = new java.util.HashMap<>();
+    static void notifyMessage(Context c, String channel, String body, String target, boolean hint) {
+        notifyMessage(c,channel,body,target,hint,"");
+    }
+
+    static void notifyMessage(Context c, String channel, String body, String target, boolean hint, String title) {
+        notifyMessage(c, channel, body, target, hint, title, null);
+    }
+
+    static synchronized void notifyMessage(Context c, String channel, String body, String target, boolean hint,
+                                            String title, org.json.JSONArray lines) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        hints.entrySet().removeIf(e -> now - e.getValue() > 20000);
+        boolean replace = !hint && hints.remove(target) != null;
+        if (hint) hints.put(target, now);
+        boolean visible = previews(c);
+        if (!visible) { body = "New message"; title = "Syzweft"; lines = null; }
+        // A wakeup can arrive after a live delivery. Never erase its decrypted lines.
+        if (hint && visible && !target.isEmpty()) {
+            for (android.service.notification.StatusBarNotification n :
+                    c.getSystemService(NotificationManager.class).getActiveNotifications()) {
+                if (n.getId() == MESSAGE_ID && target.equals(n.getTag())
+                        && n.getNotification().extras.getBoolean("syzweft.preview")) return;
+            }
+        }
+        if (title.isEmpty()) title = "Syzweft";
+        Notification.Builder builder = notification(c, channel, body)
+            .setContentTitle(title).setLargeIcon(logo(c))
+            .setCategory(Notification.CATEGORY_MESSAGE).setAutoCancel(true)
+            .setOnlyAlertOnce(replace)
+            .setVisibility(visible ? Notification.VISIBILITY_PUBLIC : Notification.VISIBILITY_PRIVATE);
+        if (visible && lines != null && lines.length() > 0) {
+            builder.getExtras().putBoolean("syzweft.preview", true);
+        }
+        if (lines != null && lines.length() > 1) {
+            int count = Math.min(6, lines.length());
+            Notification.InboxStyle inbox = new Notification.InboxStyle();
+            for (int i = lines.length() - count; i < lines.length(); ++i) inbox.addLine(lines.optString(i));
+            builder.setNumber(count).setSubText(count + " messages").setStyle(inbox);
+        } else {
+            builder.setStyle(new Notification.BigTextStyle().bigText(body));
+        }
+        if (!target.isEmpty()) {
+            Intent view = new Intent(c, ChatActivity.class).setIdentifier(target)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("open_chat", target);
+            builder.setContentIntent(PendingIntent.getActivity(c, 4, view,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        }
+        try {
+            c.getSystemService(NotificationManager.class).notify(
+                target.isEmpty() ? null : target, MESSAGE_ID, builder.build());
+        } catch (SecurityException | IllegalArgumentException rejected) {
+            android.util.Log.w("Syzweft", "Message notification unavailable");
         }
     }
 
     private void announce(JSONObject invite,String id) {
-        if (!running || !id.equals(ringing)) return;
-        JSONObject signal = invite.optJSONObject("signal");
-        boolean video = signal != null && signal.optBoolean("video");
-        boolean locked = invite.optBoolean("locked");
-        Intent view = locked ? new Intent(this, ChatActivity.class)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            : callIntent(id,video,false);
+        if (!running || !id.equals(ringing) || MediaActivity.present) return;
         ChatActivity active = foreground.get();
-        if (!locked && active != null && active.hasWindowFocus() && !active.isFinishing() && !active.isDestroyed()) {
-            active.startActivity(view);
-            return;
-        }
-        if (!canNotify()) return;
-        int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        PendingIntent open = PendingIntent.getActivity(this,1,view,flags);
-        PendingIntent answer = locked ? open : PendingIntent.getActivity(this,2,callIntent(id,video,true),flags);
-        Intent reject = new Intent(this,MessageService.class).setAction(DECLINE)
-            .setIdentifier(id).putExtra("call",id);
-        PendingIntent decline = PendingIntent.getService(this,3,reject,flags);
-
-        Notification incoming = notification(CALL_CHANNEL,video ? "Incoming video call" : "Incoming voice call")
-            .setSmallIcon(R.drawable.chat_notify_call)
-            .setCategory(Notification.CATEGORY_CALL)
-            .setPriority(Notification.PRIORITY_MAX)
-            .setContentTitle(invite.optString("label","Syzweft"))
-            .addAction(new Notification.Action.Builder(null,locked ? "Silence" : "Decline",decline).build())
-            .addAction(new Notification.Action.Builder(null,locked ? "Unlock to answer" : "Accept",answer).build())
-            .setContentIntent(open).setTimeoutAfter(45000).setAutoCancel(true).build();
-        incoming.flags |= Notification.FLAG_INSISTENT;
-        try { getSystemService(NotificationManager.class).notify(CALL_ID,incoming); }
-        catch (SecurityException | IllegalArgumentException rejected) {
-            android.util.Log.w("Syzweft","Incoming call notification unavailable",rejected);
-        }
-    }
-
-    private Intent callIntent(String id,boolean video,boolean accept) {
-        return new Intent(this,MediaActivity.class).setIdentifier(id)
-            .putExtra("call",id).putExtra("video",video).putExtra("accept",accept);
+        boolean inApp = active != null && active.hasWindowFocus() && !active.isFinishing()
+            && !active.isDestroyed() && getSystemService(android.os.PowerManager.class).isInteractive()
+            && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+        // The media screen consumes the invitation and silences alerts. Only
+        // enter it after acceptance, even when the chat is already visible.
+        IncomingCallActivity.alert(inApp ? active : this, invite);
     }
 
     static void silence(Context context) {
         context.getSystemService(NotificationManager.class).cancel(CALL_ID);
     }
 
-    private JSONObject incomingCall() {
+    static JSONObject incomingCall() {
         try {
             String locked = NativeTransfer.chatMailboxPoll("", false);
             if (!"null".equals(locked)) return new JSONObject(locked);
@@ -236,13 +301,13 @@ public final class MessageService extends Service {
             || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private Notification.Builder notification(String channel, String body) {
-        Intent openChat = new Intent(this, ChatActivity.class)
+    private static Notification.Builder notification(Context c, String channel, String body) {
+        Intent openChat = new Intent(c, ChatActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent open = PendingIntent.getActivity(this, 0, openChat,
+        PendingIntent open = PendingIntent.getActivity(c, 0, openChat,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, channel)
-            .setSmallIcon(R.drawable.chat_notify_message)
+        return new Notification.Builder(c, channel)
+            .setSmallIcon(R.drawable.syzweft_mark).setColor(0xffadcbff)
             .setContentTitle("Syzweft")
             .setContentText(body)
             .setContentIntent(open)

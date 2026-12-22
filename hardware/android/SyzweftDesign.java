@@ -20,45 +20,48 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.Locale;
 
 /** Centralized AMOLED dark-only design tokens, typography, tonal surfaces, avatars, and icons. */
 final class SyzweftDesign {
     // AMOLED Black & Tonal Surface Elevation
     static final int BG_AMOLED = 0xFF000000;
-    static final int SURFACE_SUBTLE = 0xFF0A0A0D;
-    static final int SURFACE_CARD = 0xFF121216;
-    static final int SURFACE_ELEVATED = 0xFF1A1A20;
-    static final int SURFACE_HIGH = 0xFF24242C;
+    static final int SURFACE_SUBTLE = 0xFF0E0E10;
+    static final int SURFACE_CARD = 0xFF171719;
+    static final int SURFACE_ELEVATED = 0xFF202023;
+    static final int SURFACE_HIGH = 0xFF303034;
     static final int SCRIM_DARK = 0xCC000000;
 
-    // Single Committed Signature Accent: Deep Crimson
-    static final int CRIMSON = 0xFFA4162E;
-    static final int CRIMSON_BRIGHT = 0xFFBD1E38;
-    static final int CRIMSON_PRESSED = 0xFF8A1125;
-    static final int CRIMSON_WASH = 0xFF23070D;
-    static final int ON_CRIMSON = 0xFFFFF2F4;
-    static final int ON_CRIMSON_MUTED = 0xCCFFF2F4;
+    // Glacier blue on graphite
+    static final int ACCENT = 0xFFDFE9FF;
+    static final int ACCENT_BRIGHT = 0xFFB4CCFF;
+    static final int ACCENT_PRESSED = 0xFFB9CCF1;
+    static final int ACCENT_WASH = 0xFF1C2230;
+    static final int OUTGOING = 0xFF202D45;
+    static final int ACTION_INK = 0xFF10151F;
+    static final int ON_BUBBLE = 0xFFF5F8FF;
+    static final int ON_BUBBLE_MUTED = 0xCCF5F8FF;
 
     // Text Hierarchy
-    static final int TEXT_PRIMARY = 0xFFF5F5F7;
-    static final int TEXT_SECONDARY = 0xFF9E9EA9;
-    static final int TEXT_TERTIARY = 0xFF656570;
+    static final int TEXT_PRIMARY = 0xFFF5F5F6;
+    static final int TEXT_SECONDARY = 0xFFADADB5;
+    static final int TEXT_TERTIARY = 0xFF91919B;
 
     // Understated Functional States & Structural Hairline
     static final int STATE_SUCCESS = 0xFF2E9E6B;
     static final int STATE_WARNING = 0xFFD99126;
-    static final int STATE_ERROR = 0xFFE5484D;
+    static final int STATE_ERROR = 0xFFFF7E83;
     static final int STATE_INFO = 0xFF8E8E9A;
-    static final int HAIRLINE = 0xFF1C1C22;
+    static final int HAIRLINE = 0xFF222225;
 
     // Muted, low-chroma AMOLED-friendly monogram avatar surfaces (zero rainbow hues)
-    static final int[] MONOGRAM_TONES = {
-        0xFF23070D,
-        0xFF1D1F28,
-        0xFF1B2420,
-        0xFF241D26
+    static final int[] AVATAR_TONES = {
+        0xFF382C29,
+        0xFF222D42,
+        0xFF213434,
+        0xFF322A40
     };
+
+    static final int[] AVATAR_INK = {0xFFF3CABB, 0xFFB4CCFF, 0xFFABE0D6, 0xFFD9C5F5};
 
     // Spacing Grid (4 / 8 / 12 / 16 / 20 / 24)
     static final int SP_1 = 4;
@@ -74,8 +77,8 @@ final class SyzweftDesign {
     static final int RADIUS_MD = 14;
     static final int RADIUS_LG = 18;
     static final int RADIUS_SHEET = 24;
-    static final int RADIUS_AVATAR = 12;
-    static final int RADIUS_BUBBLE = 18;
+    static final int RADIUS_AVATAR = 16;
+    static final int RADIUS_BUBBLE = 19;
     static final int RADIUS_BUBBLE_INNER = 5;
     static final int RADIUS_FULL = 999;
     static final int TOUCH_MIN = 48;
@@ -88,14 +91,21 @@ final class SyzweftDesign {
     static final int TITLE = 22;
     static final int HEADING = 17;
     static final int BODY = 15;
+    static final int MESSAGE = 16;
     static final int SECONDARY = 13;
     static final int CAPTION = 12;
     static final int MICRO = 11;
 
-    static final Typeface REGULAR = Typeface.DEFAULT;
-    static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    static final Typeface SEMIBOLD = Typeface.create(Typeface.DEFAULT, 600, false);
-    static final Typeface BOLD = Typeface.create(Typeface.DEFAULT, 700, false);
+    // Loaded once by ChatTheme before any views or ChatChrome aliases are created.
+    static Typeface REGULAR, MEDIUM, SEMIBOLD, BOLD;
+
+    static void loadFonts(Context context) {
+        REGULAR = Typeface.createFromAsset(context.getAssets(), "Inter.ttf");
+        MEDIUM = Typeface.create(REGULAR, 500, false);
+        SEMIBOLD = Typeface.create(REGULAR, 600, false);
+        BOLD = Typeface.create(REGULAR, 700, false);
+    }
+
     static final Typeface MONO = Typeface.MONOSPACE;
 
     private static final LruCache<String, Bitmap> AVATARS = new LruCache<>(64);
@@ -129,11 +139,20 @@ final class SyzweftDesign {
         return shape;
     }
 
+    /** Fine rim on interactive fields. One physical pixel keeps the highlight quiet at high DPI. */
+    static GradientDrawable field(Context context, boolean focused, int radius) {
+        GradientDrawable bg = surface(context, SURFACE_CARD, radius);
+        bg.setColors(new int[]{focused ? 0xFF23252B : 0xFF1B1B1E, SURFACE_CARD});
+        bg.setStroke(focused ? dp(context, 1) : 1, focused ? 0x90B4CCFF : 0x20FFFFFF);
+        return bg;
+    }
+
     static GradientDrawable topRoundedSurface(Context context, int fillColor, int radiusDp) {
         GradientDrawable shape = new GradientDrawable();
         float r = radiusDp <= 0 ? 0f : dpF(context, radiusDp);
         shape.setCornerRadii(new float[]{r, r, r, r, 0f, 0f, 0f, 0f});
-        shape.setColor(fillColor);
+        shape.setColors(new int[]{SURFACE_ELEVATED, fillColor});
+        shape.setStroke(1, 0x19FFFFFF);
         return shape;
     }
 
@@ -147,7 +166,7 @@ final class SyzweftDesign {
         mask.setCornerRadius(r);
         mask.setColor(Color.WHITE);
 
-        int ripple = prominent ? 0x26FFF2F4 : 0x1FFFFFFF;
+        int ripple = prominent ? 0x26F5F8FF : 0x1FFFFFFF;
         return new RippleDrawable(ColorStateList.valueOf(ripple), body, mask);
     }
 
@@ -159,7 +178,8 @@ final class SyzweftDesign {
         float br = (outgoing && !runEnd) ? inner : outer;
         float bl = (!outgoing && !runEnd) ? inner : outer;
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(outgoing ? CRIMSON : SURFACE_CARD);
+        shape.setColors(outgoing ? new int[]{0xFF26344D, OUTGOING} : new int[]{0xFF1D1D20, SURFACE_CARD});
+        shape.setStroke(1, 0x0FFFFFFF);
         shape.setCornerRadii(new float[]{tl, tl, tr, tr, br, br, bl, bl});
         return shape;
     }
@@ -198,30 +218,25 @@ final class SyzweftDesign {
     static FrameLayout avatar(Context context, String name, String id, String avatarUri, int sizeDp, int radiusDp, boolean isSelf) {
         FrameLayout box = new FrameLayout(context);
         int sizePx = dp(context, sizeDp);
-        final float radiusPx = Math.min(dpF(context, Math.max(0, radiusDp)), sizePx / 2f);
+        final float radiusPx = radiusDp > 0 ? sizePx / 2f : 0f;
 
-        int tone = Math.floorMod((id == null ? "" : id).hashCode(), MONOGRAM_TONES.length);
+        String key = id == null || id.isEmpty() ? name : id;
+        int tone = key == null || key.isEmpty() ? 0 : key.charAt(key.length() - 1) % AVATAR_TONES.length;
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(radiusPx);
-        bg.setColor(isSelf ? CRIMSON : MONOGRAM_TONES[tone]);
+        int base = isSelf ? ACCENT_WASH : AVATAR_TONES[tone];
+        int top = Color.rgb(Color.red(base) + 13, Color.green(base) + 13, Color.blue(base) + 13);
+        bg.setOrientation(GradientDrawable.Orientation.TL_BR);
+        bg.setColors(new int[]{top, base});
+        bg.setStroke(1, 0x14FFFFFF);
         box.setBackground(bg);
 
-        TextView initials = new TextView(context);
-        StringBuilder letters = new StringBuilder();
-        if (name != null) {
-            for (String word : name.trim().split("\\s+", 3)) {
-                if (!word.isEmpty() && letters.codePointCount(0, letters.length()) < 2) {
-                    letters.appendCodePoint(word.codePointAt(0));
-                }
-            }
-        }
-        initials.setText(letters.length() == 0 ? "?" : letters.toString().toUpperCase(Locale.ROOT));
-        initials.setTextSize(Math.max(12, Math.round(sizeDp * 0.34f)));
-        initials.setTypeface(BOLD);
-        initials.setGravity(Gravity.CENTER);
-        initials.setIncludeFontPadding(false);
-        initials.setTextColor(isSelf ? ON_CRIMSON : TEXT_PRIMARY);
-        box.addView(initials, new FrameLayout.LayoutParams(-1, -1));
+        ImageView fallback = new ImageView(context);
+        boolean group = id != null && id.length() == 32;
+        fallback.setImageDrawable(icon(context, group ? R.drawable.chat_group : R.drawable.chat_person,
+            isSelf ? ACCENT_BRIGHT : AVATAR_INK[tone]));
+        int glyph = Math.round(sizePx * .56f);
+        box.addView(fallback, new FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER));
 
         Bitmap bmp = decodeAvatar(avatarUri);
         if (bmp != null) {
@@ -235,7 +250,7 @@ final class SyzweftDesign {
                 }
             });
             box.addView(img, new FrameLayout.LayoutParams(-1, -1));
-            initials.setVisibility(View.GONE);
+            fallback.setVisibility(View.GONE);
         }
         box.setLayoutParams(new LinearLayout.LayoutParams(sizePx, sizePx));
         return box;

@@ -30,6 +30,9 @@ final class UnlockScreen {
         boolean hasLocalIdentity();
         void onUnlock(String secret, boolean enrollBiometric);
         void onMoveChats();
+        void onRestoreChats();
+        void onSignIn();
+        void onCreateAccount();
     }
 
     private final Activity activity;
@@ -38,7 +41,6 @@ final class UnlockScreen {
 
     private final ScrollView scroll;
     private final LinearLayout center;
-    private final TextView titleView;
     private final TextView subtitleView;
     private final FrameLayout passWrap;
     private final EditText passphrase;
@@ -49,6 +51,8 @@ final class UnlockScreen {
     private final EditText confirmPass;
     private final TextView inlineStatus;
     private final Button submitBtn;
+    private final Button restoreBtn, signIn, createAccount, localOnly;
+    private boolean localSetup;
     private final Button useBiometricBtn;
     private final Button usePassphraseBtn;
     private final LinearLayout enableBiometricRow;
@@ -68,16 +72,19 @@ final class UnlockScreen {
         this.biometric = biometric;
 
         scroll = new ScrollView(activity);
+        scroll.setDefaultFocusHighlightEnabled(false);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(SyzweftDesign.BG_AMOLED);
 
         center = new LinearLayout(activity);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER);
-        center.setPadding(dp(20), dp(24), dp(20), dp(24));
+        boolean compact = activity.getResources().getConfiguration().screenHeightDp < 580;
+        int vertical = dp(compact ? 12 : 24);
+        center.setPadding(dp(20), vertical, dp(20), vertical);
         center.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int side = Math.max(dp(20), (r - l - dp(410)) / 2);
-            if (v.getPaddingLeft() != side) v.setPadding(side, dp(24), side, dp(24));
+            if (v.getPaddingLeft() != side) v.setPadding(side, vertical, side, vertical);
         });
         scroll.addView(center);
 
@@ -86,51 +93,24 @@ final class UnlockScreen {
         content.setGravity(Gravity.CENTER_HORIZONTAL);
         center.addView(content, new LinearLayout.LayoutParams(-1, -2));
 
-        // Brand emblem
-        FrameLayout crest = new FrameLayout(activity);
-        crest.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.CRIMSON_WASH, SyzweftDesign.RADIUS_MD));
         ImageView logo = new ImageView(activity);
-        logo.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_brand, SyzweftDesign.CRIMSON_BRIGHT));
-        crest.addView(logo, new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER));
-        content.addView(crest, new LinearLayout.LayoutParams(dp(56), dp(56)));
-
-        LinearLayout badge = new LinearLayout(activity);
-        badge.setOrientation(LinearLayout.HORIZONTAL);
-        badge.setGravity(Gravity.CENTER_VERTICAL);
-        badge.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_SM));
-        badge.setPadding(dp(10), dp(5), dp(10), dp(5));
-        ImageView shield = new ImageView(activity);
-        shield.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_shield, SyzweftDesign.CRIMSON_BRIGHT));
-        LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(dp(13), dp(13));
-        shLp.setMarginEnd(dp(6));
-        badge.addView(shield, shLp);
-        TextView badgeLbl = new TextView(activity);
-        SyzweftDesign.applyText(badgeLbl, SyzweftDesign.MICRO, SyzweftDesign.SEMIBOLD, SyzweftDesign.TEXT_SECONDARY, false);
-        badgeLbl.setText("Encrypted device vault");
-        badge.addView(badgeLbl);
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(-2, -2);
-        badgeLp.topMargin = dp(14);
-        content.addView(badge, badgeLp);
-
-        titleView = new TextView(activity);
-        SyzweftDesign.applyText(titleView, SyzweftDesign.DISPLAY, SyzweftDesign.BOLD, SyzweftDesign.TEXT_PRIMARY, false);
-        titleView.setLetterSpacing(-0.03f);
-        titleView.setGravity(Gravity.CENTER);
-        titleView.setPadding(0, dp(12), 0, dp(4));
-        content.addView(titleView);
+        logo.setImageResource(R.drawable.chat_wordmark);
+        logo.setContentDescription("Syzweft");
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        content.addView(logo, new LinearLayout.LayoutParams(-1, dp(compact ? 54 : 68)));
+        ChatChrome.reveal(content, 10);
 
         subtitleView = new TextView(activity);
         SyzweftDesign.applyText(subtitleView, SyzweftDesign.SECONDARY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_SECONDARY, false);
         subtitleView.setGravity(Gravity.CENTER);
         subtitleView.setLineSpacing(dp(3), 1f);
-        subtitleView.setPadding(dp(8), dp(2), dp(8), dp(20));
+        subtitleView.setPadding(dp(6), dp(20), dp(6), dp(compact ? 18 : 28));
         content.addView(subtitleView);
 
         // Borderless tonal auth container
         LinearLayout authBox = new LinearLayout(activity);
         authBox.setOrientation(LinearLayout.VERTICAL);
-        authBox.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_LG));
-        authBox.setPadding(dp(18), dp(18), dp(18), dp(18));
+        authBox.setPadding(0, 0, 0, dp(4));
         content.addView(authBox, new LinearLayout.LayoutParams(-1, -2));
 
         passWrap = new FrameLayout(activity);
@@ -202,7 +182,7 @@ final class UnlockScreen {
         inlineStatus = new TextView(activity);
         inlineStatus.setId(R.id.szw_unlock_status);
         SyzweftDesign.applyText(inlineStatus, SyzweftDesign.CAPTION, SyzweftDesign.MEDIUM, SyzweftDesign.STATE_ERROR, false);
-        inlineStatus.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.CRIMSON_WASH, SyzweftDesign.RADIUS_SM));
+        inlineStatus.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.ACCENT_WASH, SyzweftDesign.RADIUS_SM));
         inlineStatus.setPadding(dp(12), dp(10), dp(12), dp(10));
         inlineStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         inlineStatus.setVisibility(View.GONE);
@@ -258,6 +238,29 @@ final class UnlockScreen {
         ebLp.topMargin = dp(12);
         authBox.addView(enableBiometricRow, ebLp);
 
+        restoreBtn = secondaryButton("Restore from backup");
+        restoreBtn.setCompoundDrawablesRelativeWithIntrinsicBounds(
+            SyzweftDesign.icon(activity, R.drawable.chat_move, SyzweftDesign.ACCENT_BRIGHT), null, null, null);
+        restoreBtn.setPadding(dp(16), 0, dp(16), 0);
+        restoreBtn.setOnClickListener(v -> {
+            SpringEngine.Haptics.tick(v);
+            host.onRestoreChats();
+        });
+        LinearLayout.LayoutParams restoreLp = new LinearLayout.LayoutParams(-1, -2);
+        restoreLp.topMargin = dp(compact ? 8 : 12);
+        signIn = primaryButton("Log in");
+        signIn.setOnClickListener(v -> host.onSignIn());
+        authBox.addView(signIn, new LinearLayout.LayoutParams(-1, -2));
+        createAccount = secondaryButton("Sign up");
+        createAccount.setOnClickListener(v -> host.onCreateAccount());
+        authBox.addView(createAccount, new LinearLayout.LayoutParams(restoreLp));
+        localOnly = secondaryButton("Use this device only");
+        localOnly.setOnClickListener(v -> {
+            localSetup = !localSetup;
+            clearSecrets();
+            configure();
+        });
+
         // Progressive disclosure network & migration drawer
         networkToggle = new LinearLayout(activity);
         networkToggle.setId(R.id.szw_unlock_network_toggle);
@@ -268,14 +271,14 @@ final class UnlockScreen {
         networkToggle.setBackground(SyzweftDesign.pressable(activity, 0, SyzweftDesign.RADIUS_SM, false));
         SpringEngine.attachPress(networkToggle);
         ImageView globe = new ImageView(activity);
-        globe.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_shield, SyzweftDesign.TEXT_SECONDARY));
+        globe.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_settings, SyzweftDesign.TEXT_SECONDARY));
         LinearLayout.LayoutParams glLp = new LinearLayout.LayoutParams(dp(16), dp(16));
         glLp.setMarginEnd(dp(8));
         networkToggle.addView(globe, glLp);
         TextView netLbl = new TextView(activity);
         SyzweftDesign.applyText(netLbl, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM, SyzweftDesign.TEXT_SECONDARY, false);
-        netLbl.setText("Connection & migration options");
-        networkToggle.addView(netLbl);
+        netLbl.setText("Device settings");
+        networkToggle.addView(netLbl, new LinearLayout.LayoutParams(0, -2, 1));
         networkChevron = new ImageView(activity);
         networkChevron.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_chevron_right, SyzweftDesign.TEXT_SECONDARY));
         LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(dp(16), dp(16));
@@ -293,6 +296,8 @@ final class UnlockScreen {
         LinearLayout.LayoutParams advLp = new LinearLayout.LayoutParams(-1, -2);
         advLp.topMargin = dp(6);
         content.addView(advancedBox, advLp);
+        advancedBox.addView(localOnly, new LinearLayout.LayoutParams(restoreLp));
+        advancedBox.addView(restoreBtn, restoreLp);
 
         LinearLayout directRow = new LinearLayout(activity);
         directRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -308,7 +313,7 @@ final class UnlockScreen {
         directRow.setOnClickListener(v -> directOnly.toggle());
         advancedBox.addView(directRow);
 
-        relayUrl = styledInput("Custom HTTPS relay (optional)",
+        relayUrl = styledInput("Relay URL (optional)",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-1, -2);
         rLp.topMargin = dp(8);
@@ -376,31 +381,50 @@ final class UnlockScreen {
 
     void configure() {
         boolean existing = host.hasLocalIdentity();
+        boolean welcome = !existing && !localSetup;
+        createAccount.setVisibility(welcome ? View.VISIBLE : View.GONE);
+        signIn.setVisibility(welcome ? View.VISIBLE : View.GONE);
+        localOnly.setVisibility(existing ? View.GONE : View.VISIBLE);
+        localOnly.setText(localSetup ? "Back to accounts" : "Use this device only");
+        restoreBtn.setVisibility(existing ? View.GONE : View.VISIBLE);
         boolean available = biometric.available();
         boolean quick = existing && available && biometric.enabled();
-        passWrap.setVisibility(quick ? View.GONE : View.VISIBLE);
-        submitBtn.setVisibility(quick ? View.GONE : View.VISIBLE);
+        passWrap.setVisibility(quick || welcome ? View.GONE : View.VISIBLE);
+        submitBtn.setVisibility(quick || welcome ? View.GONE : View.VISIBLE);
         useBiometricBtn.setVisibility(quick ? View.VISIBLE : View.GONE);
         usePassphraseBtn.setVisibility(quick ? View.VISIBLE : View.GONE);
         enableBiometric.setChecked(false);
-        enableBiometricRow.setVisibility(available && !biometric.enabled() ? View.VISIBLE : View.GONE);
+        enableBiometricRow.setVisibility(!welcome && available && !biometric.enabled() ? View.VISIBLE : View.GONE);
 
-        titleView.setText(existing ? "Syzweft" : "Welcome to Syzweft");
         subtitleView.setText(existing
-            ? "Unlock your encrypted conversations on this device."
-            : "Protect your chats with a 12+ character passphrase. Keep it safe—Syzweft can’t reset it.");
-        confirmPass.setVisibility(existing ? View.GONE : View.VISIBLE);
-        meterRow.setVisibility(existing ? View.GONE : View.VISIBLE);
+            ? "Unlock your encrypted chats."
+            : welcome ? "Private messages across your devices."
+            : "Use 12+ characters. Local chats are lost when you uninstall.");
+        confirmPass.setVisibility(existing || welcome ? View.GONE : View.VISIBLE);
+        meterRow.setVisibility(existing || welcome ? View.GONE : View.VISIBLE);
         passphrase.setImeOptions(existing ? EditorInfo.IME_ACTION_GO : EditorInfo.IME_ACTION_NEXT);
         submitBtn.setText(existing ? "Unlock" : "Set up this device");
-        passphrase.setHint(existing ? "Device passphrase" : "Choose a passphrase (12+ chars)");
+        passphrase.setContentDescription(existing ? "Device passphrase" : "New device passphrase");
+        passphrase.setHint(existing ? "Password or device passphrase" : "New passphrase");
         setPassVisible(false);
         updatePassMeter();
         clearError();
     }
 
     void setBusy(boolean busy) {
+        passphrase.setEnabled(!busy);
+        confirmPass.setEnabled(!busy);
         submitBtn.setEnabled(!busy);
+        localOnly.setEnabled(!busy);
+        createAccount.setEnabled(!busy);
+        signIn.setEnabled(!busy);
+        restoreBtn.setEnabled(!busy);
+        networkToggle.setEnabled(!busy);
+        if (busy) {
+            advancedBox.setVisibility(View.GONE);
+            networkChevron.animate().cancel();
+            networkChevron.setRotation(0);
+        }
         useBiometricBtn.setEnabled(!busy);
         submitBtn.setAlpha(busy ? 0.6f : 1f);
         if (busy) {
@@ -410,7 +434,26 @@ final class UnlockScreen {
         }
     }
 
+    void showBackupProgress(String message) {
+        clearSecrets();
+        setBusy(true);
+        clearError();
+        submitBtn.setVisibility(View.VISIBLE);
+        useBiometricBtn.setVisibility(View.GONE);
+        usePassphraseBtn.setVisibility(View.GONE);
+        submitBtn.setText(message);
+        submitBtn.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    }
+
     void showError(String message) {
+        if (message != null && (message.contains("unlock device key") || message.contains("Decryption failed"))) {
+            message = "Incorrect password. Try again.";
+        }
+        showNotice(message, SyzweftDesign.STATE_ERROR);
+    }
+
+    void showNotice(String message, int color) {
+        inlineStatus.setTextColor(color);
         if (message == null || message.trim().isEmpty()) {
             clearError();
             return;
@@ -451,7 +494,7 @@ final class UnlockScreen {
         confirmPass.setTransformationMethod(visible ? null : PasswordTransformationMethod.getInstance());
         revealBtn.setContentDescription(visible ? "Hide passphrase" : "Show passphrase");
         revealBtn.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_eye,
-            visible ? SyzweftDesign.CRIMSON_BRIGHT : SyzweftDesign.TEXT_SECONDARY));
+            visible ? SyzweftDesign.ACCENT_BRIGHT : SyzweftDesign.TEXT_SECONDARY));
     }
 
     private void updatePassMeter() {
@@ -464,7 +507,7 @@ final class UnlockScreen {
         int level = count == 0 ? 0 : count < 6 ? 1 : count < 12 ? 2 : count < 18 ? 3 : 4;
         int fill = level == 1 ? SyzweftDesign.STATE_ERROR
             : level == 2 ? SyzweftDesign.STATE_WARNING
-            : level == 3 ? SyzweftDesign.CRIMSON_BRIGHT
+            : level == 3 ? SyzweftDesign.ACCENT_BRIGHT
             : SyzweftDesign.STATE_SUCCESS;
         for (int i = 0; i < meterBars.length; i++) {
             meterBars[i].setBackground(SyzweftDesign.surface(activity,
@@ -476,13 +519,16 @@ final class UnlockScreen {
         EditText field = new EditText(activity);
         field.setHint(hint);
         field.setHintTextColor(SyzweftDesign.TEXT_TERTIARY);
-        SyzweftDesign.applyText(field, SyzweftDesign.BODY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_PRIMARY, false);
         field.setInputType(inputType);
+        SyzweftDesign.applyText(field, SyzweftDesign.BODY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_PRIMARY, false);
+
         field.setSaveEnabled(false);
         field.setSingleLine(true);
+        field.setOnFocusChangeListener((v, focused) ->
+            v.setBackground(SyzweftDesign.field(activity, focused, SyzweftDesign.RADIUS_MD)));
         field.setMinHeight(dp(SyzweftDesign.TOUCH_MIN));
         field.setPadding(dp(14), dp(10), dp(14), dp(10));
-        field.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_SM));
+        field.setBackground(SyzweftDesign.field(activity, false, SyzweftDesign.RADIUS_MD));
         return field;
     }
 
@@ -491,10 +537,10 @@ final class UnlockScreen {
         b.setText(text);
         b.setAllCaps(false);
         b.setStateListAnimator(null);
-        SyzweftDesign.applyText(b, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+        SyzweftDesign.applyText(b, SyzweftDesign.BODY, SyzweftDesign.SEMIBOLD, SyzweftDesign.ACTION_INK, false);
         b.setMinHeight(dp(SyzweftDesign.TOUCH_MIN));
         b.setMinimumHeight(dp(SyzweftDesign.TOUCH_MIN));
-        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_SM + 2, true));
+        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_FULL, true));
         SpringEngine.attachPress(b);
         return b;
     }
@@ -507,7 +553,7 @@ final class UnlockScreen {
         SyzweftDesign.applyText(b, SyzweftDesign.SECONDARY, SyzweftDesign.MEDIUM, SyzweftDesign.TEXT_PRIMARY, false);
         b.setMinHeight(dp(SyzweftDesign.TOUCH_MIN));
         b.setMinimumHeight(dp(SyzweftDesign.TOUCH_MIN));
-        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_SM + 2, false));
+        b.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_FULL, false));
         SpringEngine.attachPress(b);
         return b;
     }

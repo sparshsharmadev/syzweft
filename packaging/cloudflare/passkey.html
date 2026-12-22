@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Syzweft · Passkey</title>
+<style nonce="__NONCE__">
+:root{color-scheme:dark;font:16px/1.5 system-ui;background:black;color:#f4f5fa}body{display:grid;place-items:center;margin:0;min-height:100svh}main{max-width:24rem;padding:1.6rem;width:calc(100% - 3.2rem);overflow-wrap:anywhere}
+h1{font-size:1.85rem;letter-spacing:-.04em;line-height:1.2}p,small{color:#b4b9c4}strong{color:#c6daff}
+button{font:inherit;font-weight:600;border:0;background:#deebff;color:#101926;padding:.9rem;border-radius:2rem;width:100%;cursor:pointer}button:disabled{opacity:.55}
+output{display:block;font:1.1rem monospace;word-break:break-all;color:#cfddff;margin:1rem 0;user-select:all}svg{width:36px;vertical-align:middle;margin-right:.5rem}
+</style>
+<main><strong><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="12" r="7"/><path d="M16 17l10 10m-4-4 4-4m-1 7 4-4"/></svg>Syzweft</strong>
+<h1 id="title">Verify your device</h1><p id="info">Start in Syzweft to continue.</p>
+<output id="code"></output><button hidden id="go">Continue</button><p id="msg" role="status"></p>
+<small>Only continue if you started this request. Never send your code to anyone. Syzweft will never ask for your password here.</small></main>
+<script nonce="__NONCE__">
+const el=id=>document.getElementById(id);
+const [mode,user]=location.hash.slice(1).split("/");
+history.replaceState(null,"",location.pathname);
+const go=el("go"), msg=el("msg");
+let second;
+async function post(step,body){
+  const data=new TextEncoder().encode("syzweft/handle/1/"+location.origin+"/"+user);
+  const handle=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",data)),b=>b.toString(16).padStart(2,"0")).join("");
+  const r=await fetch("/v1/passkey/"+step,{method:"POST",headers:{"Content-Type":"application/json","X-Account":handle},body:JSON.stringify(body)});
+  const result=await r.json();
+  if(!r.ok)throw Error(result.error||"Please try again later.");
+  return result;
+}
+if(["create","login","enroll"].includes(mode) && /^[a-z0-9_]{3,40}$/.test(user||"")){
+  const setup=mode!=="login";
+  el("title").textContent=(setup?"Create a passkey for @":"Log in as @")+user;
+  el("info").textContent=setup?"Save a passkey you can access on other devices. You’ll need it and your password to sign in after reinstalling. There’s no reset if you lose either.":"Choose the passkey you saved for this account.";
+  go.hidden=false;
+  go.textContent=setup?"Create passkey":"Use passkey";
+  go.onclick=async()=>{
+    go.disabled=true; msg.textContent="";
+    try{
+      if(el("code").value){
+        await navigator.clipboard.writeText(el("code").value);
+        msg.textContent="Copied. Return to Syzweft and paste the code.";return;
+      }
+      if(!window.PublicKeyCredential?.parseRequestOptionsFromJSON)throw Error("Open this page in an updated browser with passkey support.");
+      const {ticket,options}=second || await post("start",{mode});
+      const creating=setup && !second;
+      if(creating)options.user.name=options.user.displayName="@"+user;
+      const result=creating ? await navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(options)})
+        : await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)});
+      const reply=await post("finish",{ticket,response:result.toJSON()});
+      if(reply.options){
+        second=reply;go.textContent="Confirm passkey";msg.textContent="Use your new passkey once to confirm it works.";return;
+      }
+      el("code").value=reply.code;
+      el("info").textContent="Paste this single-use code into Syzweft within three minutes to finish.";
+      go.textContent="Copy code";
+    }catch(e){msg.textContent=e.name==="NotAllowedError"?"Cancelled or unavailable. Try again.":e.message;}
+    finally{go.disabled=false;}
+  };
+}
+</script></html>

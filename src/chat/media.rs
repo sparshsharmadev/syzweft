@@ -1,3 +1,4 @@
+pub(super) mod playback;
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{collections::VecDeque, io::Seek};
@@ -131,6 +132,11 @@ impl CallInbox {
             true
         } else {
             if matches!(event.signal, CallSignal::Leave) {
+                // Push and direct transport can deliver the hang-up first.
+                if !self.invitations.iter().any(|(_, from, id)| *from == event.from && id == &event.call) {
+                    if self.invitations.len() >= 128 { self.invitations.pop_front(); }
+                    self.invitations.push_back((clock, event.from, event.call.clone()));
+                }
                 self.events.retain(|(_, other)| {
                     !(other.call == event.call
                         && other.from == event.from
@@ -147,9 +153,23 @@ impl CallInbox {
     }
 }
 
+#[test]
+fn late_invites_do_not_restart_ended_calls() {
+    let mut inbox = CallInbox::default();
+    let from = SecretKey::generate().public();
+    let event = |id: &str, signal| CallEvent {
+        from, call:id.into(), signal, label:String::new(), avatar:None, group:None, revision:0,
+    };
+    let at = Duration::from_secs(1);
+    assert!(!inbox.record(at, event("old", CallSignal::Leave)));
+    assert!(!inbox.record(at, event("old", CallSignal::Invite { video:false })));
+    assert!(inbox.record(at, event("new", CallSignal::Invite { video:true })));
+    assert!(!inbox.record(at, event("new", CallSignal::Invite { video:true })));
+}
+
 impl Chat {
     pub fn call_room(&self, target: &str) -> Result<CallRoom> {
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let store = self.inner.store.lock().unwrap();
         if is_hex_id(target) {
             let (label, revision, peers) = store.history.call_members(target, local)?;
@@ -179,7 +199,7 @@ impl Chat {
                 .context("contact not found")?;
             Ok(CallRoom {
                 local,
-                label: contact.label.clone(),
+                label: contact.display_name(),
                 avatar: contact.profile.as_ref().and_then(|p| p.avatar.clone()),
                 group: None,
                 revision: 0,
@@ -226,7 +246,7 @@ impl Chat {
             "call signal is too large"
         );
         ensure!(
-            matches!(self.inner.request(address, request).await?, Receipt::Saved),
+            matches!(self.inner.send_alert(address, request).await?, Receipt::Saved),
             "the other device is not accepting calls for this conversation"
         );
         Ok(())
@@ -290,7 +310,7 @@ impl Chat {
         id: &str,
         outgoing: bool,
     ) -> Result<serde_json::Value> {
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let (attachment, bytes) = if is_hex_id(target) {
             let author = author.context("group voice note needs its sender")?;
             let attachment = self.inner.media_group_offer(target, author, id)?;
@@ -351,6 +371,10 @@ impl Inner {
         ensure!(is_hex_id(&call), "invalid call ID");
         signal.validate()?;
         let (_, label) = self.call_address(&store.history, from, group.as_deref(), revision)?;
+        if matches!(signal, CallSignal::Invite { .. }) &&
+            store.history.inbox_state(&group.clone().unwrap_or_else(|| from.to_string())).muted {
+            return Ok(Receipt::Unavailable);
+        }
         let avatar = if group.is_none() {
             store
                 .history
@@ -368,6 +392,11 @@ impl Inner {
             &signal,
             false,
         )?;
+        let notice = NoticeEvent {
+            kind: Notice::Call,
+            target: group.clone().unwrap_or_else(|| from.to_string()),
+            video: matches!(signal, CallSignal::Invite { video: true }),
+        };
         let event = CallEvent {
             from,
             label,
@@ -383,7 +412,7 @@ impl Inner {
             .unwrap()
             .record(self.started.elapsed(), event)
         {
-            let _ = self.notices.try_send(Notice::Call);
+            let _ = self.notices.try_send(notice);
         }
         Ok(Receipt::Saved)
     }
@@ -395,7 +424,7 @@ impl Inner {
         group: Option<&str>,
         revision: u64,
     ) -> Result<(EndpointAddr, String)> {
-        let local = self.endpoint.id();
+        let local = self.local_id();
         ensure!(local != peer, "cannot call this device");
         if let Some(group) = group {
             return history.call_group_peer(group, local, peer, revision);
@@ -405,7 +434,7 @@ impl Inner {
             .contacts
             .get(&peer)
             .context("caller is not a contact")?;
-        Ok((contact.address.clone(), contact.label.clone()))
+        Ok((contact.address.clone(), contact.display_name()))
     }
 
     async fn read_outgoing_voice(
@@ -434,16 +463,16 @@ impl Inner {
 }
 
 // Only local summaries go into encrypted history. Never persist SDP or ICE credentials.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub(super) struct CallRecord {
     pub(super) target: String,
     label: String,
-    id: String,
-    time: u64,
+    pub(super) id: String,
+    pub(super) time: u64,
     video: bool,
     outgoing: bool,
-    answered: bool,
-    declined: bool,
+    pub(super) answered: bool,
+    pub(super) declined: bool,
 }
 
 impl Store {
@@ -503,9 +532,31 @@ pub struct PreviewRequest {
     outgoing: bool,
     #[serde(default)]
     allow_large: bool,
+    #[serde(default)]
+    local_only: bool,
+    #[serde(default)]
+    document: bool,
 }
 
 impl Attachment {
+    fn reader_type(&self, req: &PreviewRequest) -> Result<&'static str> {
+        if !req.document {
+            return self.preview_type(req.allow_large);
+        }
+        ensure!(self.voice.is_none() && self.length > 0, "empty or unsupported document");
+        let ext = self.name.rsplit_once('.').context("missing extension")?.1.to_ascii_lowercase();
+        let limit = if ext == "pdf" {
+            64 * 1024 * 1024
+        } else {
+            const TEXT: &str = "txt md markdown csv tsv log json jsonl yaml yml toml ini conf xml html htm css scss js mjs cjs jsx ts tsx vue svelte py rs go java kt kts swift c h cc cpp hpp cs php rb sh bash zsh sql dart lua r pl scala gradle diff patch tex env properties svg";
+            ensure!(TEXT.split_ascii_whitespace().any(|kind| kind == ext), "unsupported document");
+            1024 * 1024
+        };
+        ensure!(self.length <= limit, "document too large to preview");
+        // Never serve untrusted markup as an active page on the desktop origin.
+        Ok("application/octet-stream")
+    }
+
     fn preview_type(&self, allow_large: bool) -> Result<&'static str> {
         ensure!(
             self.voice.is_none() && self.length > 0,
@@ -542,7 +593,97 @@ impl Attachment {
     }
 }
 
+const POSTER_LIMIT: usize = 192 * 1024;
+const MAX_POSTERS: usize = 256;
+
 impl Chat {
+    // Resolve against the unlocked history before reading anything from disk.
+    fn media_source(&self, req: &PreviewRequest) -> Result<(Attachment, PathBuf, Option<SecretString>)> {
+        let PreviewRequest { target, author, id, outgoing, .. } = req;
+        if is_hex_id(target) {
+            let sender = author.context("select the sender")?;
+            ensure!(*outgoing == (sender == self.inner.local_id()), "wrong sender");
+            let file = self.inner.media_group_offer(target, sender, id)?;
+            let path = self.inner.group_file_path(target, sender, id, *outgoing);
+            let key = (!outgoing).then(|| self.inner.group_file_key(target, sender, id));
+            Ok((file, path, key))
+        } else {
+            let peer = target.parse()?;
+            let sent = *outgoing || peer == self.inner.local_id();
+            let (_, file) = self.inner.attachment(peer, id, sent)?;
+            let path = self.inner.file_path(peer, id, sent);
+            let key = (!sent).then(|| self.inner.incoming_file_key(peer, id));
+            Ok((file, path, key))
+        }
+    }
+
+    // Posters are disposable, bounded JPEGs, never part of history, a backup or
+    // a peer request. A cache miss can only fall back to the local original.
+    pub(super) async fn media_poster(
+        &self,
+        req: PreviewRequest,
+        data: Option<String>,
+        duration_ms: Option<u32>,
+    ) -> Result<serde_json::Value> {
+        let (file, original, _) = self.media_source(&req)?;
+        file.preview_type(true)?;
+        ensure!(tokio::fs::try_exists(&original).await?, "original is not on this device");
+        let mut derive = Sha256::new();
+        derive.update(b"syzweft local media poster v1\0");
+        derive.update(self.inner.file_key.expose_secret().as_bytes());
+        derive.update(file.hash);
+        derive.update(req.id.as_bytes());
+        let key = Zeroizing::new(<[u8; 32]>::from(derive.finalize()));
+        let cipher = XChaCha20Poly1305::new_from_slice(key.as_ref()).expect("32-byte poster key");
+        let root = self.inner.file_root.with_file_name("media-posters");
+        let name = base16ct::lower::encode_string(&Sha256::digest(key.as_ref()));
+        let path = root.join(format!("{name}.thumb"));
+        if let Some(data) = data {
+            ensure!(data.len() <= POSTER_LIMIT * 4 / 3, "poster too large");
+            let mut plain = Zeroizing::new(duration_ms.unwrap_or_default().to_le_bytes().to_vec());
+            STANDARD.decode_vec(data, &mut plain)?;
+            ensure!(plain[4..].starts_with(&[0xff, 0xd8, 0xff]), "expected JPEG");
+            let nonce = random_bytes::<24>()?;
+            let sealed = cipher.encrypt(&XNonce::from(nonce), plain.as_slice())
+                .map_err(|_| anyhow::anyhow!("encrypt thumbnail"))?;
+            let _guard = self.inner.poster_lock.lock().await;
+            tokio::task::spawn_blocking(move || -> Result<()> {
+                fs::create_dir_all(&root)?;
+                let mut entries = Vec::new();
+                for entry in fs::read_dir(&root)? {
+                    let entry = entry?;
+                    let p = entry.path();
+                    if p != path && p.extension().is_some_and(|ext| ext == "thumb") {
+                        entries.push((entry.metadata()?.modified()?, p));
+                    }
+                }
+                entries.sort_unstable();
+                for (_, old) in entries.iter().take(entries.len().saturating_sub(MAX_POSTERS - 1)) {
+                    fs::remove_file(old)?;
+                }
+                let mut tmp = NamedTempFile::new_in(root)?;
+                tmp.write_all(&nonce)?;
+                tmp.write_all(&sealed)?;
+                tmp.persist(path)?;
+                Ok(())
+            }).await??;
+            return Ok(serde_json::Value::Null);
+        }
+        let missing = serde_json::Value::Null;
+        let Ok(mut input) = transfer::open_payload(&path).await else { return Ok(missing) };
+        let mut sealed = Vec::new();
+        (&mut input).take((POSTER_LIMIT + 45) as u64).read_to_end(&mut sealed).await?;
+        if !(44..=POSTER_LIMIT + 44).contains(&sealed.len()) {
+            return Ok(missing);
+        }
+        let (nonce, payload) = sealed.split_at(24);
+        let nonce: [u8; 24] = nonce.try_into().unwrap();
+        let Ok(bytes) = cipher.decrypt(&XNonce::from(nonce), payload) else { return Ok(missing) };
+        let bytes = Zeroizing::new(bytes);
+        let duration = u32::from_le_bytes(bytes[..4].try_into().unwrap());
+        Ok(serde_json::json!({"data": STANDARD.encode(&bytes[4..]), "duration_ms":duration}))
+    }
+
     /// The caller owns a private scratch descriptor. Publish it only after authentication.
     pub async fn media_preview(
         &self,
@@ -550,49 +691,23 @@ impl Chat {
         mut out: tokio::fs::File,
     ) -> Result<(&'static str, u64)> {
         use tokio::io::AsyncWriteExt;
-        let PreviewRequest {
-            target,
-            author,
-            id,
-            outgoing,
-            allow_large,
-        } = req;
-        let (file, path, key) = if is_hex_id(&target) {
-            let sender = author.context("select the sender")?;
-            ensure!(
-                outgoing == (sender == self.inner.endpoint.id()),
-                "wrong sender"
-            );
-            let file = self.inner.media_group_offer(&target, sender, &id)?;
-            file.preview_type(allow_large)?;
-            if outgoing {
-                (
-                    file,
-                    self.inner.group_file_path(&target, sender, &id, true),
-                    None,
-                )
+        let (file, path, key) = self.media_source(&req)?;
+        let mime = file.reader_type(&req)?;
+        #[cfg(any(unix, windows))]
+        if key.is_none() && !req.local_only && !is_hex_id(&req.target) && !path.is_file() {
+            self.inner.ensure_sent_file(req.target.parse()?, &req.id, &file).await?;
+        }
+        if key.is_some() && !tokio::fs::try_exists(&path).await? {
+            ensure!(!req.local_only, "tap to download this attachment");
+            let (_, prepared) = if is_hex_id(&req.target) {
+                self.download_group_into(&req.target, req.author.context("select the sender")?, &req.id, Some(&mut out)).await?
             } else {
-                (
-                    file,
-                    self.download_group(&target, sender, &id).await?,
-                    Some(self.inner.group_file_key(&target, sender, &id)),
-                )
+                self.download_into(req.target.parse()?, &req.id, Some(&mut out)).await?
+            };
+            if prepared {
+                return Ok((mime, file.length));
             }
-        } else {
-            let peer = target.parse()?;
-            let outgoing = outgoing || peer == self.inner.endpoint.id();
-            let (_, file) = self.inner.attachment(peer, &id, outgoing)?;
-            file.preview_type(allow_large)?;
-            if outgoing {
-                (file, self.inner.file_path(peer, &id, true), None)
-            } else {
-                (
-                    file,
-                    self.download(peer, &id).await?,
-                    Some(self.inner.incoming_file_key(peer, &id)),
-                )
-            }
-        };
+        }
         let progress = self
             .inner
             .transfers
@@ -645,6 +760,6 @@ impl Chat {
             progress.fail(format!("{err:#}"));
             return Err(err);
         }
-        Ok((file.preview_type(allow_large)?, file.length))
+        Ok((mime, file.length))
     }
 }

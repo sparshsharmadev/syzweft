@@ -1,6 +1,6 @@
 # Syzweft for Linux
 
-Run `./start-syzweft` from the extracted folder. The launcher opens a local
+Run `./launch` from the extracted folder for background alerts. It requires Python 3 and keeps one signed-in receiver running when you close the window. Click a notification to reopen the conversation. Lock Syzweft before closing to stop receiving chat previews. Logging out of Linux or stopping the receiver ends background delivery. Run `./start-syzweft` for a standalone session. The launcher opens a local
 browser window and saves encrypted device data under `$XDG_DATA_HOME/syzweft`
 or `~/.local/share/syzweft`.
 

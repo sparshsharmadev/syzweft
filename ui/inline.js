@@ -34,45 +34,78 @@ function viewMedia(url, file) {
   stage.className = "lightbox-stage";
   stage.append(content);
 
-  const name = document.createElement("strong");
-  name.textContent = file.name;
-
-  const download = document.createElement("a");
+  viewer.setAttribute("aria-label", file.name);
+  const controls = document.createElement("header");
+  function action(icon, label, callback) {
+    const el = document.createElement(callback ? "button" : "a");
+    el.className = "viewer-action";
+    el.setAttribute("aria-label", label);
+    el.title = label;
+    if (callback) {
+      el.type = "button";
+      el.onclick = callback;
+    }
+    el.append(iconSvg(icon, 21));
+    controls.append(el);
+    return el;
+  }
+  action("close", "Close", () => viewer.close());
+  const toolbar = document.createElement("div");
+  toolbar.className = "viewer-tools";
+  const caption = document.createElement("div");
+  caption.className = "viewer-caption";
+  const title = document.createElement("strong"), meta = document.createElement("small");
+  title.textContent = file.name;
+  meta.textContent = fileKind(file.name)+" · "+fileSize(file.length);
+  caption.append(title,meta);
+  if (!video) {
+    const zoom = action("zoom", "Zoom in", () => {
+      const enlarged = content.classList.toggle("zoom");
+      zoom.replaceChildren(iconSvg(enlarged ? "zoom-out" : "zoom", 21));
+      zoom.title = enlarged ? "Zoom out" : "Zoom in";
+      zoom.setAttribute("aria-label", zoom.title);
+      stage.scrollLeft = (stage.scrollWidth - stage.clientWidth) / 2;
+      stage.scrollTop = (stage.scrollHeight - stage.clientHeight) / 2;
+    });
+    content.onclick = () => zoom.click();
+  }
+  if (video) {
+    const speed = action("clock", "Playback speed", () => {
+      const rates = [1, 1.25, 1.5, 2, .5];
+      content.playbackRate = rates[(rates.indexOf(content.playbackRate)+1)%rates.length];
+      speed.textContent = content.playbackRate+"×";
+    });
+    speed.textContent = "1×";
+    action("expand", "Fullscreen", () => content.requestFullscreen?.());
+  } else {
+    action("edit", "Edit and save copy", async () => {
+      try {
+        const response = await fetch(url);
+        if (!response.ok || !viewer.open) return;
+        const copy = await editPhoto(new File([await response.blob()],file.name),false,true);
+        if (!copy || !viewer.open) return;
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(copy); link.download = copy.name; link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href),30000);
+      } catch { setStatus("chat-status", "Could not edit this image", "err"); }
+    });
+  }
+  const info = document.createElement("div");
+  info.className = "media-info";
+  info.hidden = true;
+  stage.append(info);
+  action("info", "File details", () => {
+    const width = content.videoWidth || content.naturalWidth, height = content.videoHeight || content.naturalHeight;
+    info.textContent = [file.name,fileSize(file.length),width && width+" × "+height].filter(Boolean).join(" · ");
+    info.hidden = !info.hidden;
+  });
+  const download = action("download", "Download " + file.name);
   download.href = url;
   download.download = file.name;
-  download.className = "quiet-btn";
-  const dlIco = iconSvg("download", 15);
-  const dlLbl = document.createElement("span");
-  dlLbl.textContent = "Download";
-  if (dlIco) download.append(dlIco);
-  download.append(dlLbl);
-
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "quiet-btn";
-  closeBtn.setAttribute("aria-label", "Close");
-  const clIco = iconSvg("close", 16);
-  if (clIco) closeBtn.append(clIco);
-  else closeBtn.textContent = "Close";
-  closeBtn.onclick = () => viewer.close();
-
-  const controls = document.createElement("header");
-  controls.append(name);
-  if (!video) {
-    const zoom = document.createElement("button");
-    zoom.type = "button";
-    zoom.className = "quiet-btn";
-    const zIco = iconSvg("zoom", 15);
-    const zLbl = document.createElement("span");
-    zLbl.textContent = "Zoom";
-    if (zIco) zoom.append(zIco);
-    zoom.append(zLbl);
-    zoom.onclick = () => content.classList.toggle("zoom");
-    content.onclick = zoom.onclick;
-    controls.append(zoom);
-  }
-  controls.append(download, closeBtn);
-  viewer.replaceChildren(controls, stage);
+  stage.onclick = event => { if (event.target === stage) viewer.close(); };
+  // Keep the exit in a fixed corner and group media actions below the stage.
+  toolbar.append(...Array.from(controls.children).slice(1));
+  viewer.replaceChildren(controls, caption, stage, toolbar);
   viewer.showModal();
 }
 
@@ -83,6 +116,25 @@ const nearMedia = new IntersectionObserver(entries => {
   }
 }, { rootMargin: "150px" });
 
+// Only a small JPEG goes to the local, authenticated poster cache. The
+// original stays in the chat vault and is opened on demand after a restart.
+function rememberPoster(media, element) {
+  try {
+    const width = element.videoWidth || element.naturalWidth;
+    const height = element.videoHeight || element.naturalHeight;
+    if (!width || !height || !element.isConnected) return;
+    const scale = Math.min(1, 640 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d").drawImage(element, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", .78).split(",")[1];
+    if (data.length > 256 * 1024) return;
+    const duration_ms = Number.isFinite(element.duration) ? Math.round(element.duration * 1000) : 0;
+    chatRequest("media_poster", { media, data, duration_ms }).catch(() => {});
+  } catch { /* Unsupported frames still play from the local original. */ }
+}
+
 function previewCard(peer, m) {
   const file = m.attachment;
   const isVideo = category(file) === "Videos";
@@ -92,30 +144,32 @@ function previewCard(peer, m) {
   card.className = "preview-card";
   card.setAttribute("aria-label", "Open " + file.name);
 
-  const load = async () => {
+  const media = { target: peer, author: m.author, id: m.id, outgoing: m.outgoing,
+    allow_large: file.length > 16777216 };
+  const local = m.outgoing || m.local_payload || previewUrls.has(key);
+  async function prepare(localOnly) {
+    if (!previewUrls.has(key)) {
+      if (previewUrls.size >= 48) previewUrls.delete(previewUrls.keys().next().value);
+      previewUrls.set(key, api("/api/chat/media", { ...media, local_only: Boolean(localOnly) }));
+    }
+    return previewUrls.get(key);
+  }
+  const load = async (open = false) => {
+    if (card.disabled) return;
     nearMedia.unobserve(card);
     card.disabled = true;
-    card.textContent = "Loading " + fileSize(file.length) + "…";
+    card.textContent = local ? "Opening…" : "Receiving " + fileSize(file.length) + "…";
     try {
-      if (!previewUrls.has(key)) {
-        if (previewUrls.size >= 48) previewUrls.delete(previewUrls.keys().next().value);
-        previewUrls.set(key, api("/api/chat/media", {
-          target: peer,
-          author: m.author,
-          id: m.id,
-          outgoing: m.outgoing,
-          allow_large: file.length > 16777216,
-        }));
-      }
-      const { url } = await previewUrls.get(key);
+      const { url } = await prepare(local || !open);
       if (!card.isConnected) return;
+      card.setAttribute("aria-label", "Open " + file.name);
       const el = document.createElement(isVideo ? "video" : "img");
       el.alt = file.name;
       el.onerror = () => {
         previewUrls.delete(key);
         card.disabled = false;
         card.textContent = "Preview unavailable · Retry";
-        card.onclick = load;
+        card.onclick = () => load(true);
         const save = document.createElement("a");
         save.href = url;
         save.download = file.name;
@@ -141,13 +195,19 @@ function previewCard(peer, m) {
             el.currentTime = Math.min(0.2, el.duration / 2);
           }
         };
+        el.onseeked = () => {
+          el.onseeked = null;
+          rememberPoster(media, el);
+        };
         el.src = url;
         card.onclick = () => viewMedia(url, file);
+        if (open && local) viewMedia(url, file);
       } else {
         el.onload = () => {
           card.disabled = false;
           if (!card.isConnected) return;
           card.replaceChildren(el);
+          rememberPoster(media, el);
           card.onclick = () => viewMedia(url, file);
         };
         el.src = url;
@@ -155,15 +215,50 @@ function previewCard(peer, m) {
     } catch (e) {
       previewUrls.delete(key);
       card.textContent = "Tap to retry · " + e.message;
-      card.onclick = load;
+      card.onclick = () => load(true);
     } finally {
       card.disabled = false;
     }
   };
-  card.textContent = "Tap to load " + fileSize(file.length) + (isVideo ? " video" : " photo");
-  card.onclick = load;
-  card.loadPreview = load;
-  if (file.length <= 16777216 || previewUrls.has(key)) nearMedia.observe(card);
+  const label = local ? "Open" : "Download";
+  card.setAttribute("aria-label", label + " " + file.name + ", " + fileSize(file.length));
+  card.append(iconSvg(local ? "play" : "download", 18), " " + label + " · " + fileSize(file.length));
+  card.onclick = () => load(true);
+  card.loadPreview = async () => {
+    if (previewUrls.has(key)) return load();
+    const saved = await chatRequest("media_poster", { media }).catch(() => null);
+    if (!card.isConnected || card.disabled) return;
+    if (previewUrls.has(key)) return load();
+    if (!saved?.data) {
+      if (isVideo || !media.allow_large) return load();
+      return;
+    }
+    const poster = document.createElement("img");
+    poster.alt = file.name;
+    poster.src = "data:image/jpeg;base64," + saved.data;
+    poster.onerror = () => load();
+    card.replaceChildren(poster);
+    if (isVideo) {
+      const badge = document.createElement("span");
+      badge.className = "video-badge";
+      badge.append(iconSvg("play", 12), saved.duration_ms ? secondsText(Math.ceil(saved.duration_ms / 1000)) : "Video");
+      card.append(badge);
+    }
+    card.onclick = async () => {
+      card.disabled = true;
+      try {
+        const { url } = await prepare(true);
+        if (card.isConnected) viewMedia(url, file);
+      } catch {
+        previewUrls.delete(key);
+        card.textContent = "Couldn’t open · Retry";
+        card.onclick = () => load(true);
+      } finally {
+        card.disabled = false;
+      }
+    };
+  };
+  if (local) nearMedia.observe(card);
   return card;
 }
 
@@ -418,18 +513,24 @@ async function recordInline(target) {
   }
 }
 
+function showCallDetails(call) {
+  const started = new Date(call.time * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const status = call.answered ? "Answered" : call.declined ? "Declined" : call.outgoing ? "No answer" : "Missed";
+  openConfirm({
+    title: call.label || "Call details",
+    message: [call.outgoing ? "Outgoing" : "Incoming", call.video ? "Video" : "Voice", status, started].join(" · "),
+    confirmLabel: "Call back", danger: false,
+    onConfirm: () => media.start(call.target, call.video, { label: call.label || "" }),
+  });
+}
+
 function callCard(call, sidebar = false) {
   const button = fileButton("", () => {
-    if (sidebar) {
-      selectChat(call.target);
-      if (!document.getElementById("view-chat").classList.contains("active")) activateTab("chat");
-      else {
-        showChat(chatSession);
-        refreshChat();
-      }
-    } else {
-      media.start(call.target, call.video, { label: call.label || "" });
-    }
+    if (!sidebar) return showCallDetails(call);
+    selectChat(call.target);
+    activateTab("chat");
+    showChat(chatSession);
+    refreshChat();
   }, sidebar ? "call-row call-card" : "call-card");
   button.dataset.testid = sidebar ? "call-row" : "call-card";
   const ico = iconSvg(call.video ? "video" : "phone", 18);
@@ -444,10 +545,27 @@ function callCard(call, sidebar = false) {
   });
   info.append(name, date);
   button.classList.toggle("missed", direction === "Missed");
-  if (ico) button.append(ico);
+  if (sidebar) {
+    const avatar = document.createElement("div");
+    avatar.className = "chat-avatar";
+    decorateAvatar(avatar, chatSummary(call.target) ?? { id: call.target, label: call.label });
+    button.append(avatar);
+  } else if (ico) button.append(ico);
   button.append(info);
-  if (!sidebar) button.title = "Call back";
-  return button;
+  if (sidebar && ico) button.append(ico);
+  if (!sidebar) {
+    button.title = "Call details";
+    button.append(iconSvg("info", 16));
+    return button;
+  }
+  const row = document.createElement("div");
+  row.className = "call-entry";
+  const details = fileButton("", () => showCallDetails(call), "action-icon");
+  details.title = "Call details";
+  details.setAttribute("aria-label", "Call details for " + call.label);
+  details.append(iconSvg("info", 20));
+  row.append(button, details);
+  return row;
 }
 
 const scanner = chatElement("scanner");
@@ -628,3 +746,182 @@ window.addEventListener("drop", e => {
   }
   chooseFile(selectedPeer, files[0]);
 });
+
+// The editor draws a scaled preview. Only Apply renders the output bitmap.
+async function editPhoto(file, avatar = false, exportCopy = false) {
+  const session = chatSession?.device_id;
+  const bitmap = await createImageBitmap(file);
+  if (!session || session !== chatSession?.device_id) { bitmap.close(); return null; }
+  const dialog = document.createElement("dialog");
+  dialog.className = "photo-editor";
+  dialog.setAttribute("aria-label", avatar ? "Edit profile photo" : "Edit photo");
+  dialog.innerHTML = `<header><strong></strong><button type="button" aria-label="Close editor"></button></header>
+    <div class="crop-frame"><canvas></canvas></div>
+    <small>Drag to reframe</small>
+    <div class="crop-tools"><button>Rotate</button><button>Flip</button>
+    <select aria-label="Crop ratio"><option value="0">Original</option><option value="1">Square</option><option value="1.333333">4:3</option><option value=".8">4:5</option><option value="1.777778">16:9</option></select></div>
+    <label>Zoom<input type="range" min="1" max="5" step=".01" value="1"></label>
+    <label>Light<input type="range" min=".4" max="1.6" step=".01" value="1"></label>
+    <footer><button>Reset</button><button class="apply"></button></footer>`;
+  const [close, rotate, flip, reset, apply] = dialog.querySelectorAll("button");
+  const [zoom, light] = dialog.querySelectorAll("input");
+  const ratio = dialog.querySelector("select"), canvas = dialog.querySelector("canvas");
+  dialog.querySelector("strong").textContent = avatar ? "Profile photo" : "Edit photo";
+  close.append(iconSvg("close", 18));
+  if (avatar) { ratio.value = "1"; ratio.hidden = true; canvas.style.borderRadius = "50%"; }
+  apply.textContent = exportCopy ? "Save copy" : "Apply";
+  let angle = 0, flipped = false, x = 0, y = 0, result = null;
+  function draw(out = canvas) {
+    const w = angle % 2 ? bitmap.height : bitmap.width, h = angle % 2 ? bitmap.width : bitmap.height;
+    const r = Number(ratio.value) || w / h;
+    const cw = Math.min(w, h*r), ch = cw/r;
+    const limit = out === canvas ? 860 : avatar ? 160 : 4096;
+    const size = Math.min(limit/Math.max(cw,ch), avatar ? Infinity : 1);
+    out.width = Math.max(1,Math.round(cw*size));
+    out.height = Math.max(1,Math.round(ch*size));
+    const scale = Math.max(out.width/w, out.height/h)*Number(zoom.value);
+    const clamp = (v, span) => Math.max(-span, Math.min(span, v));
+    x = clamp(x, Math.max(0,(w*scale/out.width-1)/2));
+    y = clamp(y, Math.max(0,(h*scale/out.height-1)/2));
+    const ctx = out.getContext("2d");
+    ctx.translate(out.width*(.5+x),out.height*(.5+y));
+    ctx.scale(flipped ? -scale : scale,scale);
+    ctx.rotate(angle*Math.PI/2);
+    ctx.filter = "brightness("+light.value+")";
+    ctx.drawImage(bitmap,-bitmap.width/2,-bitmap.height/2);
+  }
+  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => {
+    if (!canvas.hasPointerCapture(e.pointerId)) return;
+    x += e.movementX/canvas.clientWidth; y += e.movementY/canvas.clientHeight; draw();
+  };
+  rotate.onclick = () => { angle=(angle+1)%4; x=y=0; draw(); };
+  flip.onclick = () => { flipped=!flipped; x=-x; draw(); };
+  reset.onclick = () => { angle=x=y=0; flipped=false; zoom.value=light.value="1"; ratio.value=avatar?"1":"0"; draw(); };
+  zoom.oninput = light.oninput = ratio.onchange = () => draw();
+  close.onclick = () => dialog.close();
+  apply.onclick = () => { result=document.createElement("canvas"); draw(result); dialog.close(); };
+  document.body.append(dialog);
+  dialog.showModal();
+  draw();
+  await new Promise(resolve => dialog.onclose=resolve);
+  bitmap.close();
+  dialog.remove();
+  if (!result || session !== chatSession?.device_id) return null;
+  if (avatar) return result;
+  const blob = await new Promise(resolve => result.toBlob(resolve,"image/jpeg",.94));
+  if (!blob) throw new Error("Unable to save photo");
+  return new File([blob],(file.name || "Photo").replace(/\.[^.]+$/,"")+"-edit.jpg",{type:blob.type});
+}
+
+const motionOK = matchMedia("(prefers-reduced-motion: no-preference)");
+document.addEventListener("pointermove", e => {
+  const button = e.target.closest(".viewer-action, #chat-attach, #chat-send");
+  if (!button || !motionOK.matches || e.pointerType !== "mouse") return;
+  const box = button.getBoundingClientRect();
+  button.style.translate = ((e.clientX-box.left-box.width/2)*.12)+"px "+((e.clientY-box.top-box.height/2)*.12)+"px";
+  button.onpointerleave = () => button.style.translate = "";
+});
+
+const documentExtensions = new Set("txt md markdown csv tsv log json jsonl yaml yml toml ini conf xml html htm css scss js mjs cjs jsx ts tsx vue svelte py rs go java kt kts swift c h cc cpp hpp cs php rb sh bash zsh sql dart lua r pl scala gradle diff patch tex env properties svg pdf".split(" "));
+function attachReader(row, peer, message) {
+  const file = message.attachment;
+  const ext = file.name.split(".").pop().toLowerCase();
+  if (!documentExtensions.has(ext) || !file.length || file.length > (ext === "pdf" ? 64 : 1)*1048576) return;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "open-document";
+  open.setAttribute("aria-label","Open "+file.name);
+  open.append(...row.childNodes);
+  row.append(open);
+  open.onclick = e => {
+    e.stopPropagation();
+    if (!multiSelectMode) readDocument(peer,message,ext);
+  };
+}
+
+// Markdown is a small, inert reading view. Links, HTML and code never run.
+function markdownView(text) {
+  const article = document.createElement("article");
+  let fenced = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("```")) { fenced = !fenced; continue; }
+    const heading = !fenced && line.match(/^(#{1,4})\s+/);
+    const block = document.createElement(fenced ? "pre" : heading ? "h"+heading[1].length : "p");
+    block.textContent = fenced ? line : line.replace(/^#{1,4}\s+/,"").replace(/^[-*] /,"• ");
+    article.append(block);
+  }
+  return article;
+}
+
+async function readDocument(peer, message, ext) {
+  stopVoice();
+  const file = message.attachment;
+  const dialog = document.createElement("dialog");
+  dialog.className = "reader";
+  dialog.setAttribute("aria-label",file.name);
+  dialog.innerHTML = '<header><div><strong></strong><small></small></div></header><section>Opening…</section>';
+  const bar = dialog.querySelector("header"), stage = dialog.querySelector("section");
+  bar.querySelector("strong").textContent = file.name;
+  bar.querySelector("small").textContent = ext.toUpperCase()+" · "+fileSize(file.length);
+  const control = (symbol,label,run) => {
+    const b = document.createElement("button");
+    b.title = label; b.setAttribute("aria-label",label);
+    b.className = "viewer-action"; b.append(iconSvg(symbol,19)); b.onclick = run;
+    bar.append(b);
+    return b;
+  };
+  const close = control("close","Close document",()=>dialog.close());
+  const controller = new AbortController();
+  let url;
+  dialog.onclose = () => {
+    controller.abort();
+    if (url) URL.revokeObjectURL(url);
+    dialog.remove();
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  try {
+    const ticket = await api("/api/chat/media", {target:peer,id:message.id,author:message.author,
+      outgoing:message.outgoing,document:true,local_only:Boolean(message.outgoing || message.local_payload)});
+    if (!dialog.open) return;
+    const response = await fetch(ticket.url,{signal:controller.signal});
+    if (!response.ok) throw Error();
+    const bytes = await response.arrayBuffer();
+    if (!dialog.open || bytes.byteLength !== file.length) throw Error();
+    if (ext === "pdf" || ext === "svg") {
+      if (ext === "pdf" && !new TextDecoder().decode(bytes.slice(0,1024)).includes("%PDF-")) throw Error();
+      url = URL.createObjectURL(new Blob([bytes],{type:ext==="pdf"?"application/pdf":"image/svg+xml"}));
+      const view = document.createElement(ext==="pdf"?"iframe":"img");
+      view.title = file.name;
+      view.onerror = () => stage.textContent = "Preview unavailable. Save to open in another app.";
+      view.src = url;
+      if (ext==="svg") view.onclick = () => view.classList.toggle("actual");
+      stage.replaceChildren(view);
+    } else {
+      const text = new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+      if (text.includes("\0")) throw Error();
+      const source = document.createElement("pre");
+      source.textContent = text;
+      stage.replaceChildren(source);
+      if ((ext==="md" || ext==="markdown") && text.split("\n",5001).length<=5000) {
+        const article = markdownView(text);
+        stage.replaceChildren(article);
+        control("file","Toggle source",()=>stage.replaceChildren(stage.contains(source)?article:source));
+      }
+      control("copy","Copy text",async e=>{
+        const button=e.currentTarget;
+        try {
+          await navigator.clipboard.writeText(text);
+          button.replaceChildren(iconSvg("check",19));
+          setTimeout(()=>button.replaceChildren(iconSvg("copy",19)),1300);
+        } catch { button.title="Select text to copy"; }
+      });
+    }
+    control("download","Save "+file.name,()=>{
+      const link=document.createElement("a");
+      link.href=ticket.url; link.download=file.name; link.click();
+    });
+    bar.append(close);
+  } catch { stage.textContent="Couldn’t preview this document. Check the sender is reachable for the first download, or save it to open externally."; }
+}

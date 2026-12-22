@@ -59,6 +59,28 @@ struct Reaction {
 }
 
 impl MessageMarks {
+    // Merge each author's latest reaction independently. Tombstones win
+    // against stale offline edits and must never turn back into live messages.
+    pub(super) fn sync_from(&mut self, other: &Self) -> (bool, bool) {
+        if self.content.deleted { return (false, false); }
+        if other.content.deleted {
+            *self = other.clone();
+            return (true, true);
+        }
+        let replace = other.content.revision > self.content.revision;
+        if replace { self.content = other.content; }
+        let mut changed = replace;
+        for (peer,reaction) in &other.reactions {
+            if self.reactions.get(peer).is_none_or(|r| r.revision < reaction.revision) {
+                self.reactions.insert(*peer, reaction.clone());
+                changed = true;
+            }
+        }
+        let before = self.read_by.len();
+        self.read_by.extend(&other.read_by);
+        (changed || before != self.read_by.len(), replace)
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.content.is_original() && self.reactions.is_empty() && self.read_by.is_empty()
     }
@@ -307,7 +329,7 @@ impl Chat {
         change: Mutation,
     ) -> Result<()> {
         let room = Room::parse(target)?;
-        let local = self.inner.endpoint.id();
+        let local = self.inner.local_id();
         let mut store = self.inner.store.lock().unwrap();
         let mut next = store.history.clone();
         let (mut parts, recipients) = next
@@ -358,7 +380,7 @@ impl Inner {
         revision: u64,
         update: Update,
     ) -> Result<Receipt> {
-        let local = self.endpoint.id();
+        let local = self.local_id();
         let room = if let Some(id) = group {
             let Some(group) = store.history.groups.get(id) else {
                 return Ok(Receipt::Unavailable);
@@ -393,7 +415,7 @@ impl Inner {
     }
 
     fn mutation_file(&self, room: &Room, reference: &MessageRef) -> PathBuf {
-        let outgoing = reference.author == self.endpoint.id();
+        let outgoing = reference.author == self.local_id();
         match room {
             Room::Direct(peer) => self.file_path(*peer, &reference.id, outgoing),
             Room::Group(id) => self.group_file_path(id, reference.author, &reference.id, outgoing),

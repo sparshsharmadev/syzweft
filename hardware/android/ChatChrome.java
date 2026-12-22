@@ -99,12 +99,12 @@ final class ChatChrome {
         toggle.setContentDescription(contentDescription);
         toggle.setChecked(checked);
         toggle.setMinHeight(dp(context, TARGET));
-        int accent = SyzweftDesign.CRIMSON_BRIGHT;
+        int accent = SyzweftDesign.ACCENT_BRIGHT;
         int offTrack = SyzweftDesign.SURFACE_HIGH;
         int offThumb = SyzweftDesign.TEXT_SECONDARY;
         ColorStateList track = new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{alpha(SyzweftDesign.CRIMSON, 190), offTrack}
+            new int[]{alpha(SyzweftDesign.ACCENT, 190), offTrack}
         );
         ColorStateList thumb = new ColorStateList(
             new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
@@ -117,6 +117,33 @@ final class ChatChrome {
 
     static void springPress(View view) {
         SpringEngine.attachPress(view, SpringEngine.DEFAULT_PRESS_SCALE);
+    }
+
+    /** Enter a new pane without moving its parent or changing the scroll position. */
+    static void slide(View view, int direction) {
+        view.animate().cancel();
+        view.setTranslationY(0f);
+        view.setAlpha(1f);
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            view.setTranslationX(0f);
+            return;
+        }
+        view.setTranslationX(direction * dp(view.getContext(), 36));
+        view.setAlpha(.42f);
+        view.animate().translationX(0f).alpha(1f).setDuration(245).setInterpolator(IOS_EASE).start();
+    }
+
+    static void reveal(View view, int distanceDp) {
+        view.setTranslationX(0f);
+        view.animate().cancel();
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            view.setTranslationY(0f);
+            view.setAlpha(1f);
+            return;
+        }
+        view.setTranslationY(dp(view.getContext(), distanceDp));
+        view.setAlpha(0.25f);
+        view.animate().translationY(0f).alpha(1f).setDuration(240).setInterpolator(IOS_EASE).start();
     }
 
     static void springPop(View view) {
@@ -270,12 +297,12 @@ final class ChatChrome {
         bar.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
         if (actionLabel != null && onAction != null) {
             TextView actionBtn = new TextView(host);
-            SyzweftDesign.applyText(actionBtn, SyzweftDesign.SECONDARY, SEMIBOLD, SyzweftDesign.ON_CRIMSON, false);
+            SyzweftDesign.applyText(actionBtn, SyzweftDesign.SECONDARY, SEMIBOLD, SyzweftDesign.ACTION_INK, false);
             actionBtn.setText(actionLabel);
             actionBtn.setGravity(Gravity.CENTER);
             actionBtn.setPadding(dp(host, 14), dp(host, 8), dp(host, 14), dp(host, 8));
             actionBtn.setMinHeight(dp(host, 36));
-            actionBtn.setBackground(SyzweftDesign.pressable(host, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_SM, true));
+            actionBtn.setBackground(SyzweftDesign.pressable(host, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_SM, true));
             springPress(actionBtn);
             actionBtn.setOnClickListener(v -> {
                 SpringEngine.Haptics.click(v);
@@ -287,6 +314,7 @@ final class ChatChrome {
         screen.addView(divider(host), new LinearLayout.LayoutParams(-1, 1));
 
         ScrollView scroll = new ScrollView(host);
+        scroll.setDefaultFocusHighlightEnabled(false);
         scroll.setFillViewport(true);
         scroll.addView(body);
         scroll.setPadding(dp(host, GUTTER), dp(host, 12), dp(host, GUTTER), dp(host, 28));
@@ -299,8 +327,38 @@ final class ChatChrome {
             window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(SyzweftDesign.BG_AMOLED));
         }
         page.show();
+        slide(screen, 1);
         if (window != null) window.setLayout(-1, -1);
         return page;
+    }
+
+    static LinearLayout quickAction(Activity activity, int iconRes, String label, Runnable action) {
+        LinearLayout tile = new LinearLayout(activity);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(0, dp(activity, 8), 0, dp(activity, 8));
+        tile.setBackground(SyzweftDesign.pressable(activity, Color.TRANSPARENT, SyzweftDesign.RADIUS_MD, false));
+        ImageView icon = new ImageView(activity);
+        icon.setImageDrawable(SyzweftDesign.icon(activity, iconRes, SyzweftDesign.ACCENT_BRIGHT));
+        icon.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.ACCENT_WASH, 22));
+        int inset = dp(activity, 11);
+        icon.setPadding(inset, inset, inset, inset);
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(activity, 44), dp(activity, 44)));
+        TextView caption = new TextView(activity);
+        SyzweftDesign.applyText(caption, SyzweftDesign.CAPTION, SEMIBOLD, SyzweftDesign.TEXT_PRIMARY, false);
+        caption.setText(label);
+        caption.setGravity(Gravity.CENTER);
+        caption.setIncludeFontPadding(false);
+        caption.setMaxLines(1);
+        caption.setEllipsize(TextUtils.TruncateAt.END);
+        caption.setPadding(0, dp(activity, 7), 0, 0);
+        tile.addView(caption, new LinearLayout.LayoutParams(-1, -2));
+        SpringEngine.attachPress(tile);
+        tile.setOnClickListener(v -> {
+            SpringEngine.Haptics.tick(v);
+            action.run();
+        });
+        return tile;
     }
 
     static Dialog bottomSheet(Activity host, String titleText, LinearLayout body) {
@@ -364,8 +422,7 @@ final class ChatChrome {
         }
         dialog.show();
         if (ValueAnimator.areAnimatorsEnabled()) {
-            container.setTranslationY(dp(host, 140));
-            SpringEngine.animateTranslationY(container, 0f, SpringEngine.SMOOTH, null);
+            reveal(container, 32);
         }
         return dialog;
     }

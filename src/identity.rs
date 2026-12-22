@@ -45,11 +45,15 @@ pub fn load_with(
 
     let passphrase = passphrase(true)?;
     let key = SecretKey::generate();
-    let staged = seal(state, &key, passphrase)?;
-    staged
-        .persist_noclobber(&path)
-        .context("publish encrypted device key")?;
+    install(state, &key, passphrase)?;
     Ok(key)
+}
+
+pub fn install(state: &Path, key: &SecretKey, passphrase: SecretString) -> Result<()> {
+    seal(state, key, passphrase)?
+        .persist_noclobber(state.join(FILE_NAME))
+        .context("publish encrypted device key")?;
+    Ok(())
 }
 
 pub fn protect(state: &Path, from_stdin: bool) -> Result<SecretKey> {

@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.syzweft.signingtest" android:versionCode="34" android:versionName="0.34-preview">
+    package="dev.syzweft.signingtest" android:versionCode="39" android:versionName="0.39-preview">
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -13,8 +14,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
-    <application android:name=".ChatTheme" android:label="Syzweft" android:debuggable="true" android:icon="@drawable/syzweft_icon"
+    <application android:name=".ChatTheme" android:label="Syzweft" android:debuggable="true" android:icon="@drawable/syzweft_notification"
         android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
         <activity android:name=".ChatActivity" android:exported="true" android:launchMode="singleTop"
             android:theme="@style/SyzweftChat"
@@ -36,7 +39,16 @@
             </intent-filter>
         </activity>
         <activity android:name=".InviteScannerActivity" android:exported="false" />
-        <activity android:name=".MediaActivity" android:exported="false"
+        <activity android:name=".IncomingCallActivity" android:exported="false"
+            android:showWhenLocked="true" android:turnScreenOn="true"
+            android:excludeFromRecents="true" android:launchMode="singleTop"
+            android:taskAffinity="dev.syzweft.signingtest.calls"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/SyzweftChat" />
+        <service android:name=".ActiveCallService" android:exported="false"
+            android:foregroundServiceType="microphone|camera" />
+        <activity android:name=".MediaActivity" android:exported="false" android:launchMode="singleTask"
+            android:excludeFromRecents="true" android:taskAffinity="dev.syzweft.signingtest.media"
             android:theme="@style/SyzweftChat"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".SendFileActivity" android:theme="@style/SyzweftChat" android:exported="true"
@@ -47,6 +59,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <service android:name=".PreviewJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".MessageService" android:exported="false"
             android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />
         <activity android:name=".LinkApproval" android:theme="@style/SyzweftChat" android:exported="true"

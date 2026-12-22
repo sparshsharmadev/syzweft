@@ -506,6 +506,12 @@ class TestCluster {
   }
 }
 
+async function chooseAttachment(page, mode) {
+  await (await locate(page, "composer-attach", mode)).click();
+  const file = page.locator('#chat-attach-menu [data-category="file"]');
+  if (await file.count()) await file.click(); // Earlier baseline opens the picker directly.
+}
+
 function hexId(tag) {
   return require("crypto").createHash("sha256").update(String(tag)).digest("hex").slice(0, 32);
 }
@@ -516,6 +522,7 @@ module.exports = {
   HOOKS,
   TestCluster,
   locate,
+  chooseAttachment,
   hexId,
   resolvePlaywright,
   resolveChromium,

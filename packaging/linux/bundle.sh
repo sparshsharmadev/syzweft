@@ -11,10 +11,12 @@ mkdir -p target/dist
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/$name"
-cp LICENSE packaging/Desktop.md packaging/linux/{start-syzweft,README.md} "$stage/$name/"
-for bin in syzweft syzweft-desktop; do
+cp LICENSE ui/Inter-OFL.txt website/assets/favicon.svg packaging/Desktop.md packaging/linux/{launch,start-syzweft,enable-backup-host,README.md} docs/account-backups.md "$stage/$name/"
+cp hardware/android/res/drawable-nodpi/syzweft_notification.png "$stage/$name/syzweft.png"
+chmod +x "$stage/$name/launch"
+for bin in syzweft syzweft-desktop syzweft-backup; do
     strip -o "$stage/$name/$bin" "target/$profile/$bin"
 done
-chmod +x "$stage/$name"/{start-syzweft,syzweft,syzweft-desktop}
+chmod +x "$stage/$name"/{start-syzweft,enable-backup-host,syzweft,syzweft-desktop,syzweft-backup}
 "$stage/$name/start-syzweft" --help >/dev/null
 tar -C "$stage" -czf "target/dist/$name.tar.gz" "$name"

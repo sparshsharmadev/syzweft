@@ -45,8 +45,15 @@ final class MessageComposerView extends LinearLayout {
         final boolean isVideo;
         final boolean isAudio;
 
+        private final java.io.File edited;
+
+        void discardEdit() {
+            if (edited != null) edited.delete();
+        }
+
         PendingAttachment(Uri uri, String name, long length, String mime,
-                Bitmap thumb, boolean isVideo, boolean isAudio) {
+                Bitmap thumb, boolean isVideo, boolean isAudio, java.io.File edited) {
+            this.edited = edited;
             this.uri = uri;
             this.name = name;
             this.length = length;
@@ -106,7 +113,7 @@ final class MessageComposerView extends LinearLayout {
         blockedBanner.setOrientation(HORIZONTAL);
         blockedBanner.setGravity(Gravity.CENTER);
         blockedBanner.setPadding(dp(14), dp(12), dp(14), dp(12));
-        blockedBanner.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON_WASH, SyzweftDesign.RADIUS_MD, false));
+        blockedBanner.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT_WASH, SyzweftDesign.RADIUS_MD, false));
         SpringEngine.attachPress(blockedBanner);
         ImageView blockIco = new ImageView(activity);
         blockIco.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_block, SyzweftDesign.STATE_ERROR));
@@ -115,7 +122,7 @@ final class MessageComposerView extends LinearLayout {
         blockedBanner.addView(blockIco, biLp);
         blockedText = new TextView(activity);
         SyzweftDesign.applyText(blockedText, SyzweftDesign.SECONDARY, SyzweftDesign.SEMIBOLD,
-            SyzweftDesign.ON_CRIMSON, false);
+            SyzweftDesign.ON_BUBBLE, false);
         blockedBanner.addView(blockedText);
         blockedBanner.setOnClickListener(v -> {
             SpringEngine.Haptics.click(v);
@@ -145,12 +152,12 @@ final class MessageComposerView extends LinearLayout {
         replyStrip.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_CARD, SyzweftDesign.RADIUS_MD));
         replyStrip.setPadding(dp(12), dp(8), dp(6), dp(8));
         View accentBar = new View(activity);
-        accentBar.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.CRIMSON, 2));
+        accentBar.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.ACCENT, 2));
         LayoutParams abLp = new LayoutParams(dp(3), dp(24));
         abLp.setMarginEnd(dp(10));
         replyStrip.addView(accentBar, abLp);
         ImageView replyIco = new ImageView(activity);
-        replyIco.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_reply, SyzweftDesign.CRIMSON_BRIGHT));
+        replyIco.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_reply, SyzweftDesign.ACCENT_BRIGHT));
         LayoutParams riLp = new LayoutParams(dp(16), dp(16));
         riLp.setMarginEnd(dp(8));
         replyStrip.addView(replyIco, riLp);
@@ -170,7 +177,7 @@ final class MessageComposerView extends LinearLayout {
             SpringEngine.Haptics.tick(v);
             host.onCancelReply();
         });
-        replyStrip.addView(cancelReply, new LayoutParams(dp(42), dp(42)));
+        replyStrip.addView(cancelReply, new LayoutParams(dp(48), dp(48)));
         LayoutParams rsLp = new LayoutParams(-1, -2);
         rsLp.setMargins(dp(12), dp(8), dp(12), 0);
         replyStrip.setVisibility(GONE);
@@ -197,7 +204,7 @@ final class MessageComposerView extends LinearLayout {
         composeRow.setId(R.id.szw_composer_row);
         composeRow.setOrientation(HORIZONTAL);
         composeRow.setGravity(Gravity.BOTTOM);
-        composeRow.setBackground(SyzweftDesign.surface(activity, SyzweftDesign.SURFACE_ELEVATED, SyzweftDesign.RADIUS_LG));
+        composeRow.setBackground(SyzweftDesign.field(activity, false, 28));
         composeRow.setPadding(dp(4), dp(4), dp(4), dp(4));
         dockSlot.addView(composeRow, new FrameLayout.LayoutParams(-1, -2));
 
@@ -212,13 +219,13 @@ final class MessageComposerView extends LinearLayout {
             SpringEngine.Haptics.tick(v);
             host.onPickAttachment();
         });
-        composeRow.addView(attachButton, new LayoutParams(dp(44), dp(44)));
+        composeRow.addView(attachButton, new LayoutParams(dp(48), dp(48)));
 
         input = new EditText(activity);
         input.setId(R.id.szw_composer_input);
         input.setHint("Message");
         input.setHintTextColor(SyzweftDesign.TEXT_TERTIARY);
-        SyzweftDesign.applyText(input, SyzweftDesign.BODY, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_PRIMARY, false);
+        SyzweftDesign.applyText(input, SyzweftDesign.MESSAGE, SyzweftDesign.REGULAR, SyzweftDesign.TEXT_PRIMARY, false);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMinLines(1);
         input.setMaxLines(5);
@@ -226,7 +233,7 @@ final class MessageComposerView extends LinearLayout {
         input.setVerticalScrollBarEnabled(true);
         input.setBackground(null);
         input.setPadding(dp(6), dp(10), dp(6), dp(10));
-        input.setMinHeight(dp(44));
+        input.setMinHeight(dp(48));
         input.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         input.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         input.addTextChangedListener(new TextWatcher() {
@@ -239,11 +246,14 @@ final class MessageComposerView extends LinearLayout {
             }
             @Override public void afterTextChanged(Editable s) {}
         });
+        input.setOnFocusChangeListener((view, focused) -> {
+            composeRow.setBackground(SyzweftDesign.field(activity, focused, 28));
+        });
         composeRow.addView(input, new LayoutParams(0, -2, 1));
 
         // Fixed-width 44dp action slot so mic <-> send swap never jitters composer width
         FrameLayout actionSlot = new FrameLayout(activity);
-        composeRow.addView(actionSlot, new LayoutParams(dp(44), dp(44)));
+        composeRow.addView(actionSlot, new LayoutParams(dp(48), dp(48)));
 
         micButton = new ImageButton(activity);
         micButton.setId(R.id.szw_composer_mic);
@@ -255,10 +265,10 @@ final class MessageComposerView extends LinearLayout {
 
         sendButton = new ImageButton(activity);
         sendButton.setId(R.id.szw_composer_send);
-        sendButton.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_send, SyzweftDesign.ON_CRIMSON));
+        sendButton.setImageDrawable(SyzweftDesign.icon(activity, R.drawable.chat_send, SyzweftDesign.ACTION_INK));
         sendButton.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         sendButton.setContentDescription("Send");
-        sendButton.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.CRIMSON, SyzweftDesign.RADIUS_FULL, true));
+        sendButton.setBackground(SyzweftDesign.pressable(activity, SyzweftDesign.ACCENT, SyzweftDesign.RADIUS_FULL, true));
         SpringEngine.attachPress(sendButton);
         sendButton.setOnClickListener(v -> dispatchSend());
         sendButton.setVisibility(GONE);
@@ -390,6 +400,7 @@ final class MessageComposerView extends LinearLayout {
 
     void clearAttachments() {
         for (PendingAttachment item : pendingAttachments) {
+            item.discardEdit();
             if (item.thumb != null && !item.thumb.isRecycled()) item.thumb.recycle();
         }
         pendingAttachments.clear();
@@ -438,7 +449,7 @@ final class MessageComposerView extends LinearLayout {
                 docCard.setPadding(dp(10), dp(10), dp(28), dp(10));
                 ImageView ico = new ImageView(activity);
                 ico.setImageDrawable(SyzweftDesign.icon(activity,
-                    item.isAudio ? R.drawable.chat_audio : R.drawable.chat_files, SyzweftDesign.CRIMSON_BRIGHT));
+                    item.isAudio ? R.drawable.chat_audio : R.drawable.chat_files, SyzweftDesign.ACCENT_BRIGHT));
                 LayoutParams ilp = new LayoutParams(dp(20), dp(20));
                 ilp.setMarginEnd(dp(8));
                 docCard.addView(ico, ilp);
@@ -472,6 +483,7 @@ final class MessageComposerView extends LinearLayout {
                 SpringEngine.Haptics.tick(v);
                 if (index >= 0 && index < pendingAttachments.size()) {
                     PendingAttachment removed = pendingAttachments.remove(index);
+                    removed.discardEdit();
                     if (removed.thumb != null && !removed.thumb.isRecycled()) removed.thumb.recycle();
                     rebuildAttachmentStrip();
                     syncActionState(true);

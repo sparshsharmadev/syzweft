@@ -52,7 +52,7 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
             private final Paint corner = new Paint(Paint.ANTI_ALIAS_FLAG);
             {
                 corner.setStyle(Paint.Style.STROKE);
-                corner.setColor(SyzweftDesign.CRIMSON_BRIGHT);
+                corner.setColor(SyzweftDesign.ACCENT_BRIGHT);
                 corner.setStrokeCap(Paint.Cap.ROUND);
             }
             @Override protected void onDraw(Canvas canvas) {
@@ -89,7 +89,7 @@ public final class InviteScannerActivity extends Activity implements SurfaceHold
         status = new TextView(this);
         moving = getIntent().getBooleanExtra(SCAN_MOVE, false);
         status.setText(moving ? "Scan the move QR code on your new phone."
-            : "Point your camera at a Syzweft invite QR code.");
+            : "Scan a Syzweft contact or desktop code.");
         status.setPadding(0, 0, 0, unit);
         status.setGravity(Gravity.CENTER);
         status.setTextSize(14);
