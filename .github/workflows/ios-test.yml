@@ -1,0 +1,25 @@
+name: Test published iOS preview
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the public download
+        run: |
+          name=Syzweft-0.39-Preview-iOS-Simulator-arm64.zip
+          curl --retry 3 -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.39.0/$name" -o "$name"
+          echo 'c0d57c111566edfe1fd7de69fa26c6da8806758b5b262146edfff9327b1108d8  Syzweft-0.39-Preview-iOS-Simulator-arm64.zip' | shasum -a 256 -c
+          ditto -x -k "$name" stage
+          codesign --verify --deep --strict stage/Syzweft.app
+      - name: Open the published app
+        run: bash packaging/apple/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iOS-first-launch
+          path: first-launch.png
+          retention-days: 3
