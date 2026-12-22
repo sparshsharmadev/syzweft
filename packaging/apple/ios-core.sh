@@ -2,7 +2,7 @@
 set -eu
 # nix 0.26.4 gates Apple's kernel extension sockets on both OSes, but
 # libc exposes these APIs only on macOS. Patch a build-local copy only.
-cargo +stable fetch --locked --target "$TARGET"
+cargo +stable fetch --locked
 python3 - <<'PY'
 import os, pathlib, shutil
 home = pathlib.Path(os.environ.get("CARGO_HOME", pathlib.Path.home()/".cargo"))
