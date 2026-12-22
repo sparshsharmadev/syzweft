@@ -27,7 +27,7 @@ import shutil
 browser = next((x for x in ("brave-browser","google-chrome","chromium","chromium-browser") if shutil.which(x)), None)
 if not browser:
     os.execvp("xdg-open", ["xdg-open", "http://127.0.0.1:" + port + "/" + fragment])
-os.execvp(browser, [browser, "--class=syzweft", "--no-first-run",
+os.execvp(browser, [browser, "--profile-directory=Syzweft", "--class=syzweft", "--no-first-run",
     "--no-default-browser-check", "--disable-background-mode", "--window-size=1200,800",
     "--user-data-dir=" + str(Path.home()/".local/share/syzweft-browser"),
     "--app=http://127.0.0.1:" + port + "/" + fragment])

@@ -1,0 +1,40 @@
+#!/usr/bin/python3
+"""Register a Brave app window with GNOME, preserving the existing pin position."""
+import shutil
+from pathlib import Path
+from gi.repository import Gio
+app = Path(__file__).resolve().parent
+if not shutil.which("brave-browser"):
+    raise SystemExit("This launcher needs Brave browser.")
+for name in ("launch", "syzweft.png", "syzweft-desktop"):
+    if not (app / name).is_file():
+        raise SystemExit("Run this inside the extracted Syzweft Linux bundle.")
+directory = Path.home() / ".local/share/applications"
+directory.mkdir(parents=True, exist_ok=True)
+# Chromium builds the Wayland ID from host, path and profile, ignoring --class.
+identity = "brave-127.0.0.1__-Syzweft"
+entry = directory / (identity + ".desktop")
+def quote(path):
+    value = str(path).replace("%","%%")
+    for char in ('\\', '"', '$', '`'):
+        value = value.replace(char, '\\' + char)
+    return '"' + value.replace('\\','\\\\') + '"'
+entry.write_text(f"""[Desktop Entry]
+Type=Application
+Name=Syzweft
+Comment=Private messages, files and calls
+Exec={quote(app/'launch')}
+Icon={app/'syzweft.png'}
+Terminal=false
+StartupWMClass={identity}
+Categories=Network;InstantMessaging;
+""")
+# The notification sender still refers to syzweft.desktop.
+legacy = directory / "syzweft.desktop"
+if legacy.exists() and str(app/'launch') in legacy.read_text():
+    legacy.write_text(entry.read_text().replace("StartupWMClass="+identity, "NoDisplay=true"))
+settings = Gio.Settings.new("org.gnome.shell")
+pins = settings.get_strv("favorite-apps")
+if legacy.name in pins:
+    settings.set_strv("favorite-apps", list(dict.fromkeys(entry.name if p == legacy.name else p for p in pins)))
+    Gio.Settings.sync()

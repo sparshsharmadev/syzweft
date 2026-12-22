@@ -13,3 +13,11 @@ or `--no-open` to print the local URL without starting a browser.
 
 The `syzweft` executable in this folder is the standalone file-transfer CLI.
 Run `./syzweft --help` for its commands. This is an Apache-2.0 preview.
+
+### Fedora GNOME with Brave
+
+From the extracted app directory run `./register-gnome` once. It installs a
+Syzweft launcher matching Brave’s Wayland window ID and keeps the position
+of an existing Syzweft favorite. Close older windows and reopen from the dock.
+The dedicated browser profile may request camera and microphone access again.
+The Rust service uses the same encrypted chat storage.
