@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir native
           if [[ "$PLATFORM" == iOS ]]; then
-            cargo +stable rustc --locked --lib --crate-type staticlib --target "$TARGET"
+            bash packaging/apple/ios-core.sh
             cp "target/$TARGET/debug/libsyzweft.a" native/
           else
             cargo +stable build --locked --bin syzweft-desktop --target "$TARGET"
@@ -48,3 +48,16 @@ jobs:
           name: core-${{ matrix.name }}
           path: native/
           retention-days: 3
+      - name: Package app
+        run: |
+          if [[ "$PLATFORM" == Windows ]]; then
+            bash packaging/windows/build.sh
+          else
+            bash packaging/apple/build.sh
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Syzweft-${{ matrix.name }}
+          path: artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 7

@@ -326,7 +326,7 @@ class AdbDevice:
             raise SafetyError(f"REFUSED destructive/mutating operation '{op}' on protected package '{package}'")
 
     def run(self, *args: str, check: bool = True, timeout: int = 30, text: bool = True):
-        cmd = [self.adb_bin, "-s", self.serial, *args]
+        cmd = [self.adb_bin, *([] if self.serial == "auto" else ["-s", self.serial]), *args]
         return subprocess.run(cmd, capture_output=True, text=text, check=check, timeout=timeout)
 
     def shell(self, cmd_str: str, check: bool = True, timeout: int = 30) -> str:
